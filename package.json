@@ -1,0 +1,10 @@
+{
+  "name": "smcs-elimination-98",
+  "version": "1.0.0",
+  "description": "Elimination 98 — 16-bit 66 Bond Schoolyard Basketball (St. Michael's Choir School)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

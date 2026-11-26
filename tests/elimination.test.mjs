@@ -1,0 +1,422 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { CLASSMATES } from '../src/roster.js';
+import {
+  BASKETBALL_ROSTER,
+  BASKETBALL_BY_NAME,
+  STANDOUT_HOOPERS,
+  PREFERRED_MANAGER_NAME,
+  draftRegularRoster,
+  draftTeamRoster,
+} from '../src/scouting.js';
+import { EliminationGame } from '../src/game.js';
+import { MODES, HOOP } from '../src/constants.js';
+
+function makeSeededRng(seed = 123456789) {
+  let s = seed >>> 0;
+  return () => {
+    s = (1664525 * s + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+test('Scouting preserves all 29 roster classmates and ranks standout hoopers & Lowell manager', () => {
+  assert.equal(CLASSMATES.length, 29);
+  assert.equal(BASKETBALL_ROSTER.length, 29);
+
+  for (const name of ['SANFORD', 'RICH', 'ERNIE', 'PAES', 'MASANGKAY']) {
+    const p = BASKETBALL_BY_NAME.get(name);
+    assert.ok(p, `Expected standout ${name}`);
+    assert.equal(p.isStandout, true);
+    assert.ok(p.bball.ovr >= 88, `${name} should be standout tier (got ${p.bball.ovr})`);
+    assert.ok(STANDOUT_HOOPERS.has(name));
+  }
+
+  // SANFORD is the #1 best basketball player in the game!
+  const topRanked = [...BASKETBALL_ROSTER].sort((a, b) => b.bball.ovr - a.bball.ovr);
+  assert.equal(topRanked[0].name, 'SANFORD');
+  assert.ok(topRanked[0].bball.ovr > topRanked[1].bball.ovr, 'SANFORD should be strictly #1 OVR');
+
+  const lowell = BASKETBALL_BY_NAME.get(PREFERRED_MANAGER_NAME);
+  assert.ok(lowell);
+  assert.equal(lowell.isPreferredManager, true);
+  assert.equal(lowell.glasses, true); // roster visual traits intact
+  assert.equal(lowell.short, true);
+});
+
+test('Regular and Team drafts honor player/pair counts and assign at most 1 Manager (preferring Lowell)', () => {
+  const rng = makeSeededRng(42);
+  for (const count of [4, 6, 8, 10]) {
+    const reg = draftRegularRoster(count, null, rng);
+    assert.equal(reg.players.length, count);
+    assert.equal(new Set(reg.players.map((p) => p.name)).size, count);
+    assert.equal(reg.manager, null);
+  }
+
+  for (const pairs of [3, 4, 5]) {
+    const tm = draftTeamRoster(pairs, { managerMode: 'AUTO' }, rng);
+    assert.equal(tm.teams.length, pairs);
+    assert.equal(tm.players.length, pairs * 2);
+    assert.ok(tm.manager, 'Expected 1 team to get a Manager in AUTO mode');
+    assert.equal(tm.manager.name, 'LOWELL');
+    const teamsWithMgr = tm.teams.filter((t) => Boolean(t.manager));
+    assert.equal(teamsWithMgr.length, 1, 'Most teams should have NO manager — only 1 team gets a manager');
+    assert.ok(!tm.players.some((p) => p.name === tm.manager.name), 'Manager should not duplicate an on-court player');
+  }
+
+  const noMgr = draftTeamRoster(4, { managerMode: 'OFF' }, rng);
+  assert.equal(noMgr.manager, null);
+});
+
+test('Boot intro is strictly uninterruptible and un-mutable before advancing to TITLE', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(7), skipBoot: false });
+  assert.equal(game.state, 'START_GATE');
+
+  // Any key on START_GATE triggers BOOT
+  game.onKeyDown('Enter');
+  assert.equal(game.state, 'BOOT');
+
+  // Attempt to skip or mute during BOOT
+  game.onKeyDown('Escape');
+  game.onKeyDown('Enter');
+  game.onKeyDown('KeyM');
+  assert.equal(game.state, 'BOOT');
+  assert.equal(game.sound.muted, false);
+
+  // Advance through totalFrames -> lands cleanly on TITLE
+  const total = game.bootChant.totalFrames;
+  for (let i = 0; i < total; i++) {
+    game.update();
+  }
+  assert.equal(game.state, 'TITLE');
+  assert.equal(game.bootVoicePlayed, true);
+});
+
+test('Regular Elimination: scoring marks player SAFE with ball live; last player left is ELIMINATED', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(99), skipBoot: true });
+  game.mode = MODES.REGULAR;
+  game.regularCountIdx = 0; // 4 players
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  assert.equal(game.players.length, 4);
+  assert.equal(game.getActiveTeams().length, 4);
+
+  // Player 0 scores -> SAFE, round stays PLAYING!
+  game.onBasketMade('p_0');
+  assert.equal(game.players[0].status, 'SAFE');
+  assert.equal(game.state, 'PLAYING');
+  assert.equal(game.getActiveTeams().length, 3);
+
+  // Player 1 scores -> SAFE, round stays PLAYING!
+  game.onBasketMade('p_1');
+  assert.equal(game.players[1].status, 'SAFE');
+  assert.equal(game.state, 'PLAYING');
+  assert.equal(game.getActiveTeams().length, 2);
+
+  // Player 2 scores -> Player 3 is last left -> ELIMINATED & ROUND_END!
+  game.onBasketMade('p_2');
+  assert.equal(game.players[2].status, 'SAFE');
+  assert.equal(game.players[3].status, 'ELIMINATED');
+  assert.equal(game.state, 'ROUND_END');
+  assert.equal(game.getAliveTeams().length, 3);
+
+  // Next round has 3 active players & 1 eliminated spectator
+  game.advanceAfterRoundEnd();
+  assert.equal(game.roundNumber, 2);
+  assert.equal(game.players.filter((p) => p.status === 'ACTIVE').length, 3);
+  assert.equal(game.players.filter((p) => p.status === 'ELIMINATED').length, 1);
+});
+
+test('Take-it-back rule: after a made basket, ball must clear outside the arc before shooting again', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(55), skipBoot: true });
+  game.mode = MODES.REGULAR;
+  game.regularCountIdx = 0; // 4 players
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  assert.equal(game.mustClear, false);
+  game.onBasketMade('p_0');
+  assert.equal(game.mustClear, true);
+
+  // Next player grabs the ball right under the hoop inside the clear arc
+  const p1 = game.players[1];
+  p1.x = HOOP.x + 22;
+  p1.y = HOOP.y;
+  game.giveBallToPlayer(p1);
+  assert.equal(game.mustClear, true);
+
+  // Attempting to lay it up immediately inside the arc is denied!
+  game.startShotOrLayup(p1);
+  assert.equal(game.ball.ownerId, p1.id, 'Player cannot shoot before clearing the arc');
+  assert.equal(game.ball.inShot, false);
+
+  // Taking the ball outside the arc clears it immediately!
+  p1.x = HOOP.x + 125;
+  p1.y = HOOP.y;
+  assert.equal(game.checkBallCleared(p1.x, p1.y), true);
+  assert.equal(game.mustClear, false);
+
+  // Now shooting is allowed again!
+  game.startShotOrLayup(p1);
+  assert.equal(p1.shotCharging, true);
+});
+
+test('Team Elimination: 1 basket makes the whole pair SAFE, pass switches control, Manager interferes', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(101), skipBoot: true });
+  game.mode = MODES.TEAM;
+  game.teamPairIdx = 0; // 3 pairs = 6 players
+  game.options.managerMode = 'USER';
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  assert.equal(game.teams.length, 3);
+  assert.equal(game.players.length, 6);
+  assert.ok(game.manager);
+  assert.equal(game.manager.name, 'LOWELL');
+  assert.equal(game.manager.teamId, 0);
+
+  // Test passing between teammates switches user control cleanly
+  const p0 = game.players[0];
+  const p1 = game.players[1];
+  game.giveBallToPlayer(p0);
+  assert.equal(p0.isUserControlled, true);
+  game.onUserSecondaryDown(); // Pass to teammate p1
+  assert.equal(game.ball.inPass, true);
+  assert.equal(game.ball.passTargetId, p1.id);
+  assert.equal(p1.isUserControlled, true);
+
+  // Test Manager illegal pick / screen flattens an opponent!
+  const opp = game.players[2];
+  assert.equal(opp.stunTimer, 0);
+  game.executeManagerScreen(game.manager, opp);
+  assert.ok(opp.stunTimer > 0);
+  assert.equal(game.stats.managerInterferences, 1);
+
+  // Test Manager loose-ball scoop & dish!
+  game.executeManagerDish(game.manager, p0);
+  assert.equal(game.ball.inPass, true);
+  assert.equal(game.ball.passTargetId, p0.id);
+  assert.equal(game.stats.managerInterferences, 2);
+
+  // Test 1 basket by p0 marks BOTH teammates on Team 0 SAFE!
+  game.onBasketMade(p0.id);
+  assert.equal(p0.status, 'SAFE');
+  assert.equal(p1.status, 'SAFE');
+  assert.equal(game.teams[0].status, 'SAFE');
+  assert.equal(game.state, 'PLAYING');
+
+  // Pair 1 scores -> Pair 2 eliminated!
+  game.onBasketMade(game.players[2].id);
+  assert.equal(game.teams[1].status, 'SAFE');
+  assert.equal(game.teams[2].status, 'ELIMINATED');
+  assert.equal(game.state, 'ROUND_END');
+});
+
+test('Full headless Demo simulation runs to Champion in both Regular and Team Elimination', () => {
+  // Regular 4-player Demo
+  const regGame = new EliminationGame(null, { rng: makeSeededRng(2026), skipBoot: true });
+  regGame.mode = MODES.REGULAR;
+  regGame.regularCountIdx = 0; // 4 players
+  regGame.startMatch({ demo: true });
+
+  for (let frame = 0; frame < 60 * 180 && regGame.state !== 'GAME_OVER'; frame++) {
+    regGame.update();
+  }
+  assert.equal(regGame.state, 'GAME_OVER', 'Regular 4-player Demo should crown a champion');
+  assert.ok(regGame.championTeam);
+  assert.equal(regGame.stats.roundsPlayed, 3);
+  assert.equal(regGame.eliminationLog.length, 3, 'Should log elimination round for all 3 eliminated players');
+  assert.deepEqual(
+    regGame.eliminationLog.map((e) => e.round),
+    [1, 2, 3]
+  );
+
+  // Team 3-pair Demo
+  const teamGame = new EliminationGame(null, { rng: makeSeededRng(7777), skipBoot: true });
+  teamGame.mode = MODES.TEAM;
+  teamGame.teamPairIdx = 0; // 3 pairs
+  teamGame.options.managerMode = 'AUTO';
+  teamGame.startMatch({ demo: true });
+
+  for (let frame = 0; frame < 60 * 180 && teamGame.state !== 'GAME_OVER'; frame++) {
+    teamGame.update();
+  }
+  assert.equal(teamGame.state, 'GAME_OVER', 'Team 3-pair Demo should crown a champion pair');
+  assert.ok(teamGame.championTeam);
+  assert.equal(teamGame.stats.roundsPlayed, 2);
+  assert.equal(teamGame.eliminationLog.length, 2);
+  assert.deepEqual(
+    teamGame.eliminationLog.map((e) => e.round),
+    [1, 2]
+  );
+  assert.ok(HOOP.x > 30 && HOOP.x < 70);
+});
+
+test('Rebound landing predictor returns exact in-court landing spot for airborne rebounds', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(11), skipBoot: true });
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  // Held ball -> no rebound target
+  game.giveBallToPlayer(game.players[0]);
+  assert.equal(game.getPredictedBallLanding(), null);
+
+  // Airborne rebound bouncing off rim -> returns valid landing coordinates ahead of ball
+  game.ball.ownerId = null;
+  game.ball.inShot = false;
+  game.ball.inPass = false;
+  game.ball.x = HOOP.x + 6;
+  game.ball.y = HOOP.y;
+  game.ball.z = 32;
+  game.ball.vx = 2.0;
+  game.ball.vy = 0.5;
+  game.ball.vz = 2.0;
+
+  const pred = game.getPredictedBallLanding();
+  assert.ok(pred, 'Expected rebound landing prediction');
+  assert.ok(pred.x > game.ball.x, 'Predicted landing should project forward along rebound velocity');
+  assert.ok(pred.framesLeft > 10 && pred.framesLeft < 60);
+});
+
+test('Eliminated user can simulate remaining rounds directly to the Final Screen', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(31415), skipBoot: true });
+  game.mode = MODES.REGULAR;
+  game.regularCountIdx = 1; // 6 players
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  // Eliminate user (Team 0) in Round 1 by having players 1..5 score
+  for (let i = 1; i <= 5; i++) {
+    game.onBasketMade(`p_${i}`);
+  }
+  assert.equal(game.userEliminated, true);
+  assert.equal(game.state, 'ROUND_END');
+  assert.equal(game.eliminationLog.length, 1);
+
+  // After brief grace frames, pressing Z simulates rounds 2..5 straight to GAME_OVER!
+  game.stateTimer = 30;
+  game.onKeyDown('KeyZ');
+  assert.equal(game.state, 'GAME_OVER');
+  assert.ok(game.championTeam);
+  assert.notEqual(game.championTeam.id, 0);
+  assert.equal(game.eliminationLog.length, 5);
+  assert.deepEqual(
+    game.eliminationLog.map((e) => e.round),
+    [1, 2, 3, 4, 5]
+  );
+});
+
+test('Player box score tracks FG, FGA, REB, and AST (Team) and toggles Final Screen stats page', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(4242), skipBoot: true });
+  game.mode = MODES.TEAM;
+  game.teamPairIdx = 0; // 3 pairs = 6 players
+  game.options.managerMode = 'USER';
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  const p0 = game.players[0];
+  const p1 = game.players[1];
+  const p2 = game.players[2];
+
+  // Rebound tracking: missed shot sets isReboundLive, grabbing credits REB!
+  game.ball.ownerId = null;
+  game.ball.inShot = false;
+  game.ball.isReboundLive = true;
+  game.giveBallToPlayer(p0);
+  assert.equal(p0.reb, 1);
+
+  // Assist tracking: p0 passes to teammate p1, p1 shoots and scores -> p1 gets FG/FGA, p0 gets AST!
+  game.performPass(p0, p1);
+  game.giveBallToPlayer(p1);
+  assert.equal(p1.assistedById, p0.id);
+  p1.fga++;
+  game.onBasketMade(p1.id);
+  assert.equal(p1.fgm, 1);
+  assert.equal(p1.fga, 1);
+  assert.equal(p0.ast, 1);
+
+  // Move to GAME_OVER and verify page toggle between Results (0) and Player Stats (1)
+  game.onBasketMade(p2.id);
+  game.state = 'GAME_OVER';
+  assert.equal(game.gameOverPage, 0);
+  game.onKeyDown('ArrowRight');
+  assert.equal(game.gameOverPage, 1);
+  game.onKeyDown('ArrowLeft');
+  assert.equal(game.gameOverPage, 0);
+});
+
+test('SAFE user can press button to simulate rest of current round and advance to next round', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(8080), skipBoot: true });
+  game.mode = MODES.REGULAR;
+  game.regularCountIdx = 1; // 6 players
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  // User scores first in Round 1 -> SAFE while 5 others are still active
+  game.onBasketMade('p_0');
+  assert.equal(game.isUserSafe(), true);
+  assert.equal(game.state, 'PLAYING');
+
+  // After brief grace window, pressing Z simulates the rest of Round 1 cleanly!
+  game.userSafeFrames = 30;
+  game.onKeyDown('KeyZ');
+  assert.equal(game.state, 'ROUND_END');
+  assert.equal(game.eliminationLog.length, 1);
+  assert.equal(game.eliminationLog[0].round, 1);
+  assert.equal(game.userEliminated, false);
+
+  // Advancing from ROUND_END starts Round 2 with 5 active players including the user!
+  game.advanceAfterRoundEnd();
+  assert.equal(game.roundNumber, 2);
+  assert.equal(game.state, 'ROUND_INTRO');
+  assert.equal(game.players[0].status, 'ACTIVE');
+  assert.equal(game.players.filter((p) => p.status === 'ACTIVE').length, 5);
+});
+
+test('POST_CREDITS Amen stinger is uninterruptible/un-mutable and returns to TITLE after full Palestrina Amen', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(1567), skipBoot: true });
+  game.beginPostCredits();
+  assert.equal(game.state, 'POST_CREDITS');
+
+  // Cannot skip or mute during Palestrina's Amen!
+  game.onKeyDown('Escape');
+  game.onKeyDown('Enter');
+  game.onKeyDown('KeyM');
+  assert.equal(game.state, 'POST_CREDITS');
+  assert.equal(game.sound.muted, false);
+
+  for (let i = 0; i < 1100; i++) {
+    game.update();
+    if (game.state === 'TITLE') break;
+  }
+  assert.equal(game.state, 'TITLE');
+});
+
+test('Pause END GAME simulates remainder of match to Final Screen, and hidden Shift+I on Title opens Amen', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(2468), skipBoot: true });
+
+  // Hidden Shift+I from Title -> POST_CREDITS (Amen)
+  assert.equal(game.state, 'TITLE');
+  game.onKeyDown('KeyI', { shiftKey: true });
+  assert.equal(game.state, 'POST_CREDITS');
+
+  // Reset to active match, pause mid-Round 1 while user is still ACTIVE, and quit via END GAME (KeyQ)
+  game.returnToTitle();
+  game.mode = MODES.REGULAR;
+  game.regularCountIdx = 1; // 6 players
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+  game.pauseGame();
+  assert.equal(game.state, 'PAUSED');
+
+  game.onKeyDown('KeyQ');
+  assert.equal(game.state, 'GAME_OVER');
+  assert.ok(game.championTeam);
+  assert.equal(game.eliminationLog.length, 5);
+  assert.deepEqual(
+    game.eliminationLog.map((e) => e.round),
+    [1, 2, 3, 4, 5]
+  );
+});

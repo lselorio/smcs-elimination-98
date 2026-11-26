@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ELIMINATION 98 — 66 Bond Schoolyard Basketball</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="cabinet">
+    <div class="play-column">
+      <div class="screen-bezel">
+        <canvas id="game" width="320" height="240" aria-label="Elimination 98 Basketball Canvas"></canvas>
+        <div id="crt-overlay" class="crt-overlay active" aria-hidden="true"></div>
+      </div>
+
+      <div id="touch-utility" class="touch-utility" aria-label="Touch utility controls"></div>
+    </div>
+
+    <div id="touch-controls" class="touch-controls" aria-label="Touch arcade controller">
+      <div class="touch-left">
+        <div id="touch-stick" class="touch-stick" role="application" aria-label="Virtual movement stick">
+          <div class="stick-cross" aria-hidden="true"></div>
+          <div id="touch-knob" class="stick-knob" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="touch-right">
+        <button
+          type="button"
+          class="touch-btn btn-pass"
+          data-touch-key="KeyX"
+          aria-label="Pass, Switch, or Pump Fake"
+        >
+          <span class="btn-title" id="touch-pass-title">PASS</span>
+          <span class="btn-sub" id="touch-pass-sub">FAKE/SW</span>
+        </button>
+        <button
+          type="button"
+          class="touch-btn btn-shoot"
+          data-touch-key="KeyZ"
+          aria-label="Shoot, Steal, Block, or Rebound"
+        >
+          <span class="btn-title">SHOOT</span>
+          <span class="btn-sub">STL/BLK</span>
+        </button>
+      </div>
+    </div>
+
+    <footer class="controls-bar" aria-label="Keyboard and gamepad controls">
+      <div class="control-group">
+        <span class="label">MOVE</span>
+        <kbd>ARROWS</kbd> / <kbd>WASD</kbd>
+      </div>
+      <div class="control-group">
+        <span class="label">SHOOT / STL / BLK</span>
+        <kbd>Z</kbd> / <kbd>J</kbd>
+      </div>
+      <div class="control-group">
+        <span class="label">PASS / FAKE</span>
+        <kbd>X</kbd> / <kbd>K</kbd>
+      </div>
+      <div class="control-group">
+        <span class="label">PAUSE</span>
+        <kbd>P</kbd>
+      </div>
+      <div class="control-group">
+        <span class="label">MUSIC</span>
+        <kbd>N</kbd> / <kbd>M</kbd>
+      </div>
+      <div class="control-group">
+        <span class="label">CRT</span>
+        <kbd>C</kbd>
+      </div>
+      <div id="pad-badge" class="pad-badge">PAD: OFF</div>
+    </footer>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
