@@ -550,3 +550,45 @@ test('Team passing connects reliably on both close handoffs and long passes to a
   }
   assert.equal(game.ball.ownerId, p1.id, 'Long pass to moving receiver should track and connect cleanly');
 });
+
+test('User rebound grab triggers flash ring, rebound catch SFX, and brief CPU steal protection', () => {
+  let catchChimes = 0;
+  const noop = () => {};
+  const soundSpy = {
+    muted: false, music: { enabled: true },
+    ensureContext: noop, preloadBootVoice: noop, playBootChant: noop, playBootVoice: noop,
+    playBootSting: noop, stopBootVoice: noop, updateMusic: noop, consumePostludeFinished: () => false,
+    toggleMute: noop, toggleMusic: noop, cycleMusicTrack: () => ({ label: '' }), getMusicTrack: () => ({ label: '' }),
+    playMenuSelect: noop, playDribble: noop, playShoot: noop, playSwish: noop,
+    playRimClang: noop, playBackboard: noop, playBlock: noop, playBasketballSteal: noop,
+    playPumpFake: noop, playScreenCrunch: noop, playManagerSneak: noop, playSafeChime: noop,
+    playEliminatedHorn: noop, playChampionFanfare: noop, playWhistle: noop, playClearConfirm: noop,
+    playClearDeny: noop, playPass: noop,
+    playReboundCatch: () => { catchChimes++; },
+  };
+
+  const game = new EliminationGame(soundSpy, { rng: () => 0.01, skipBoot: true });
+  game.mode = MODES.REGULAR;
+  game.regularCountIdx = 0;
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  const u = game.players[0];
+  const cpu = game.players[1];
+  u.x = 90; u.y = 128;
+  cpu.x = 100; cpu.y = 128;
+
+  // Simulate user grabbing a live rebound
+  game.ball.ownerId = null;
+  game.ball.inShot = false;
+  game.ball.isReboundLive = true;
+  game.giveBallToPlayer(u);
+
+  assert.equal(catchChimes, 1, 'User rebound should trigger distinct rebound catch SFX');
+  assert.ok(u.possessionFlashTimer > 0, 'User rebound should trigger possession flash ring');
+  assert.ok(u.reboundProtectTimer > 0, 'User rebound should grant brief steal-protection grace');
+
+  // Even with rng() = 0.01 (guaranteed steal normally), CPU cannot strip during reboundProtectTimer!
+  game.performStealAction(cpu);
+  assert.equal(game.ball.ownerId, u.id, 'CPU should not strip user during rebound-secure grace window');
+});

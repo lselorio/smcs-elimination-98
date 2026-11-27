@@ -23,6 +23,7 @@ import {
   drawBasketball,
   drawHooper,
   drawPlayerRing,
+  drawUserBallChevron,
   drawShotMeter,
   drawPassTargetMarker,
 } from './sprites.js';
@@ -498,7 +499,8 @@ function renderCourtActors(ctx, game) {
     if (p.status !== 'ACTIVE') continue;
     const isPrimary = userPlayer && p.id === userPlayer.id;
     const isTeammate = userPlayer && game.mode === MODES.TEAM && p.teamId === userPlayer.teamId && !isPrimary;
-    drawPlayerRing(ctx, p, game.tick, isPrimary, isTeammate);
+    const hasBall = game.ball.ownerId === p.id;
+    drawPlayerRing(ctx, p, game.tick, isPrimary, isTeammate, hasBall);
   }
 
   // In Team Mode, show NHL '94 pass receiver chevron over user's teammate when user has the ball!
@@ -556,9 +558,13 @@ function renderCourtActors(ctx, game) {
       const hasBall = game.ball.ownerId === p.id;
       drawHooper(ctx, p, game.tick, game.options.uniformMode, hasBall);
 
-      // Keep court free of floating name clutter — only draw the active shot meter!
-      if (p.status === 'ACTIVE' && p.isUserControlled && p.shotCharging) {
-        drawShotMeter(ctx, p, PHYSICS.shotSweetMin, PHYSICS.shotSweetMax);
+      // Keep court free of floating name clutter — draw shot meter when charging, or crisp gold chevron when user holds ball!
+      if (p.status === 'ACTIVE' && p.isUserControlled) {
+        if (p.shotCharging) {
+          drawShotMeter(ctx, p, PHYSICS.shotSweetMin, PHYSICS.shotSweetMax);
+        } else if (hasBall) {
+          drawUserBallChevron(ctx, p, game.tick);
+        }
       }
     }
   }

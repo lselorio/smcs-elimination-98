@@ -557,6 +557,13 @@ class SoundEngine {
     this.tone(190, 145, 0.09, 'square', 0.08, 0.0);
   }
 
+  // Distinct two-hand leather grab + crisp upward chime when the user secures a rebound!
+  playReboundCatch() {
+    this.tone(220, 110, 0.075, 'triangle', 0.22, 0.0);
+    this.noise(0.05, 850, 'lowpass', 0.16, 0.0);
+    this.tone(659.25, 987.77, 0.075, 'triangle', 0.13, 0.03);
+  }
+
   // Iconic 16-bit EA Sports-style brass/choral boot sting as the SMCS crest locks in!
   playBootSting() {
     const chord = [

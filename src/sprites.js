@@ -1047,10 +1047,26 @@ export function drawBasketball(ctx, ball, tick) {
   ctx.fillRect(bx - 1 + (spin - 1), drawY - 3, 1, 7);
 }
 
-// Draw colored floor ring under each player (user gets spinning NHL '94 star ring!)
-export function drawPlayerRing(ctx, p, tick, isPrimaryUser = false, isTeammate = false) {
+// Draw colored floor ring under each player (user gets spinning NHL '94 star ring — turns bright gold when holding the ball!)
+export function drawPlayerRing(ctx, p, tick, isPrimaryUser = false, isTeammate = false, hasBall = false) {
   if (isPrimaryUser) {
-    drawStarRing(ctx, p.x, p.y, p.ringColor || '#ff7090', tick, false, 0);
+    drawStarRing(ctx, p.x, p.y, p.ringColor || '#ff7090', tick, hasBall, 0);
+    // Crisp expanding gold/white flash ring on frame 1 when user secures a rebound or possession!
+    if ((p.possessionFlashTimer || 0) > 0) {
+      const progress = 1 - p.possessionFlashTimer / 18;
+      const rx = 10 + progress * 11;
+      const ry = 5.5 + progress * 6;
+      const alpha = Math.max(0.15, (1 - progress) * 0.95);
+      ctx.save();
+      ctx.strokeStyle = progress < 0.35
+        ? `rgba(255, 255, 255, ${alpha.toFixed(2)})`
+        : `rgba(255, 232, 77, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(Math.round(p.x), Math.round(p.y + 1), rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     return;
   }
   const rx = Math.round(p.x);
@@ -1063,6 +1079,28 @@ export function drawPlayerRing(ctx, p, tick, isPrimaryUser = false, isTeammate =
   ctx.ellipse(rx, ry, isTeammate ? 9.5 : 8, isTeammate ? 5 : 4.2, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
+}
+
+// Tiny zero-text gold downward chevron above the user's head when holding the ball (readable in any paint pileup!)
+export function drawUserBallChevron(ctx, p, tick) {
+  const x = Math.round(p.x);
+  const bob = Math.round(Math.sin(tick * 0.28) * 1.5);
+  const tallLift = p.tall ? 2 : p.short ? -2 : 0;
+  const cy = Math.round(p.y - (p.z || 0) - 26 - tallLift + bob);
+
+  // Dark 1px outline
+  ctx.fillStyle = '#12151f';
+  ctx.fillRect(x - 4, cy - 1, 9, 2);
+  ctx.fillRect(x - 3, cy + 1, 7, 1);
+  ctx.fillRect(x - 2, cy + 2, 5, 1);
+  ctx.fillRect(x - 1, cy + 3, 3, 1);
+
+  // Bright gold fill (flashes white right on possession grab!)
+  ctx.fillStyle = (p.possessionFlashTimer || 0) > 10 ? '#ffffff' : '#ffe84d';
+  ctx.fillRect(x - 3, cy, 7, 1);
+  ctx.fillRect(x - 2, cy + 1, 5, 1);
+  ctx.fillRect(x - 1, cy + 2, 3, 1);
+  ctx.fillRect(x, cy + 3, 1, 1);
 }
 
 // Draw 16-bit shot release timing meter right next to the user while charging a shot!

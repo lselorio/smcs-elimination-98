@@ -60,6 +60,7 @@ const NULL_SOUND = {
   playWhistle() {},
   playClearConfirm() {},
   playClearDeny() {},
+  playReboundCatch() {},
   playPass() {},
 };
 
@@ -665,6 +666,8 @@ export class EliminationGame {
       jabVy: 0,
       stealAnimTimer: 0,
       actionCooldown: 0,
+      possessionFlashTimer: 0,
+      reboundProtectTimer: 0,
       stunTimer: 0,
       stunDir: 1,
       cheerTimer: 0,
@@ -738,6 +741,8 @@ export class EliminationGame {
       p.stunTimer = 0;
       p.jabTimer = 0;
       p.actionCooldown = 0;
+      p.possessionFlashTimer = 0;
+      p.reboundProtectTimer = 0;
       p.aiHoldFrames = 0;
       p.aiPassCooldown = 0;
       p.assistedById = null;
@@ -1321,6 +1326,11 @@ export class EliminationGame {
     p.facingY = clamp((holder.y - p.y) / 24, -1, 1);
 
     if (dist < PHYSICS.stealReach + (isHumanStealer ? 5 : 1)) {
+      // Brief grace window right after securing a rebound so CPUs can't instantly strip it on frame 1!
+      if ((holder.reboundProtectTimer || 0) > 0 && !isHumanStealer) {
+        this.sound.playPumpFake();
+        return;
+      }
       const humanEdge = isHumanStealer ? 0.10 : holderIsHuman && this.options.difficulty !== 'HARD' ? -0.10 : 0;
       const stealProb = clamp(
         0.26 + p.bball.defense * 0.40 - holder.bball.handles * 0.34 + humanEdge,
@@ -1377,6 +1387,22 @@ export class EliminationGame {
     if (!this.isDemo && !this.userEliminated && p.teamId === 0 && !p.isUserControlled) {
       for (const pl of this.players) {
         if (pl.teamId === 0) pl.isUserControlled = pl.id === p.id;
+      }
+    }
+
+    // Immediate visual, audio & grace-window feedback whenever the human player secures possession / a rebound!
+    if (!this.isDemo && !this.userEliminated && p.isUserControlled) {
+      p.possessionFlashTimer = wasRebound ? 18 : 13;
+      if (wasRebound) {
+        p.reboundProtectTimer = 22; // ~0.36s grace so CPUs can't instantly rip the board away!
+        this.sound.playReboundCatch();
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try {
+            navigator.vibrate(16);
+          } catch {
+            // ignore if browser blocks vibrate
+          }
+        }
       }
     }
 
@@ -1865,6 +1891,8 @@ export class EliminationGame {
       if (p.fakeCooldown > 0) p.fakeCooldown--;
       if (p.stealAnimTimer > 0) p.stealAnimTimer--;
       if (p.actionCooldown > 0) p.actionCooldown--;
+      if (p.possessionFlashTimer > 0) p.possessionFlashTimer--;
+      if (p.reboundProtectTimer > 0) p.reboundProtectTimer--;
       if (p.reboundActiveTimer > 0) p.reboundActiveTimer--;
       if (p.assistWindow > 0) {
         p.assistWindow--;
