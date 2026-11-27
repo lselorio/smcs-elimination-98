@@ -178,6 +178,7 @@ export class EliminationGame {
       inShot: false,
       inPass: false,
       passTargetId: null,
+      passElapsed: 0,
       shotWillScore: false,
       shotType: 'JUMPER', // 'LAYUP' | 'JUMPER' | 'BANK'
       shotTargetX: HOOP.x,
@@ -914,6 +915,14 @@ export class EliminationGame {
     return { mx, my };
   }
 
+  // Check if a player is close enough to an opposing ball handler for Button B (Team Option B) to Steal instead of Switch!
+  isUserInStealRange(p) {
+    if (!p || !this.ball.ownerId) return false;
+    const holder = this.getPlayerById(this.ball.ownerId);
+    if (!holder || holder.teamId === p.teamId) return false;
+    return Math.hypot(holder.x - p.x, holder.y - p.y) < 30;
+  }
+
   onUserPrimaryDown() {
     const p = this.getUserPlayer();
     if (!p || p.stunTimer > 0) return;
@@ -921,7 +930,8 @@ export class EliminationGame {
       this.userShootHeld = true;
       this.startShotOrLayup(p);
     } else {
-      this.performDefenseAction(p);
+      // Button A (Z/J) without the ball is ALWAYS Jump (Block / Rebound) in both Regular & Team!
+      this.performJumpAction(p);
     }
   }
 
@@ -930,7 +940,15 @@ export class EliminationGame {
     const p = this.getUserPlayer();
     if (!p) return;
     if (p.shotCharging && this.ball.ownerId === p.id) {
-      this.releaseShot(p);
+      // Brief tap (< ~0.14s) outside layup range = Pump Fake (works in BOTH Regular & Team!)
+      if (p.shotChargeFrames <= 8) {
+        p.shotCharging = false;
+        p.shotChargeFrames = 0;
+        p.shotChargeRatio = 0;
+        this.performPumpFakeOrJab(p, 0, 0);
+      } else {
+        this.releaseShot(p);
+      }
     }
   }
 
@@ -940,25 +958,26 @@ export class EliminationGame {
 
     if (this.mode === MODES.TEAM) {
       const mate = this.players.find((pl) => pl.teamId === p.teamId && pl.id !== p.id && pl.status === 'ACTIVE');
-      if (!mate) return;
       if (this.ball.ownerId === p.id) {
-        this.performPass(p, mate);
-      } else {
-        // Switch user control to teammate!
+        if (mate) this.performPass(p, mate);
+      } else if (this.isUserInStealRange(p)) {
+        // Option B: close to opposing ball handler -> Steal swipe!
+        this.performStealAction(p);
+      } else if (mate) {
+        // Further away / loose ball -> Switch control to teammate!
         p.isUserControlled = false;
         mate.isUserControlled = true;
         this.sound.playMenuSelect();
+      } else {
+        this.performStealAction(p);
       }
     } else {
-      // Regular Elimination: Pump Fake (stationary) or Jab Step burst (moving)!
+      // Regular Elimination: With ball = Jab/Fake; Without ball = Steal swipe! (No confusing defensive hop!)
       if (this.ball.ownerId === p.id) {
         const mv = this.getMoveInputVector();
         this.performPumpFakeOrJab(p, mv.mx, mv.my);
-      } else if (p.z <= 0 && p.actionCooldown <= 0) {
-        // Quick defensive box-out hop / hustle burst
-        p.vz = 3.0;
-        p.actionCooldown = 22;
-        this.sound.playPumpFake();
+      } else {
+        this.performStealAction(p);
       }
     }
   }
@@ -1126,8 +1145,13 @@ export class EliminationGame {
     passer.shotCharging = false;
     passer.shootAnimTimer = 10;
 
-    const dx = receiver.x - passer.x;
-    const dy = receiver.y - passer.y;
+    // Slight lead toward receiver's current movement + chest-height arc matched to distance!
+    const rawDist = Math.max(1, Math.hypot(receiver.x - passer.x, receiver.y - passer.y));
+    const estFrames = clamp(rawDist / PHYSICS.passSpeed, 5, 28);
+    const leadX = clamp(receiver.x + (receiver.vx || 0) * Math.min(8, estFrames * 0.45), COURT.left + 8, COURT.right - 8);
+    const leadY = clamp(receiver.y + (receiver.vy || 0) * Math.min(8, estFrames * 0.45), COURT.top + 8, COURT.bottom - 8);
+    const dx = leadX - passer.x;
+    const dy = leadY - passer.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
     passer.facingX = dx / dist;
     passer.facingY = dy / dist;
@@ -1140,13 +1164,15 @@ export class EliminationGame {
     b.inPass = true;
     b.isReboundLive = false;
     b.passTargetId = receiver.id;
-    b.pickupLock = 6;
-    b.x = passer.x + (dx / dist) * 7;
-    b.y = passer.y + (dy / dist) * 7;
+    b.passElapsed = 0;
+    b.pickupLock = 0; // Receiver can catch immediately even on close handoffs!
+    b.x = passer.x + (dx / dist) * Math.min(7, rawDist * 0.4);
+    b.y = passer.y + (dy / dist) * Math.min(7, rawDist * 0.4);
     b.z = 13;
     b.vx = (dx / dist) * PHYSICS.passSpeed;
     b.vy = (dy / dist) * PHYSICS.passSpeed;
-    b.vz = 1.6;
+    // Calibrated arc so ball stays right around chest height all the way across the court!
+    b.vz = clamp(0.5 * PHYSICS.gravity * estFrames * 0.82, 0.65, 2.8);
     b.trail = [];
 
     // Immediately switch user control to the pass receiver so Team play feels silky!
@@ -1189,17 +1215,19 @@ export class EliminationGame {
     }
   }
 
-  performDefenseAction(p) {
-    if (p.actionCooldown > 0 || p.stunTimer > 0) return;
+  // Button A (Z/J) without the ball — ALWAYS Jump (Rebound / Block / Contest) in BOTH Regular & Team!
+  performJumpAction(p) {
+    if (p.actionCooldown > 0 || p.stunTimer > 0 || p.z > 2) return;
     const b = this.ball;
+    const isHuman = p.isUserControlled && !this.isDemo;
 
-    // 1. Loose ball or shot in flight near rim -> LEAP TO REBOUND OR BLOCK!
+    p.z = Math.max(p.z, 1);
+    p.vz = 3.8 + (p.tall ? 0.5 : 0) + (isHuman ? 0.25 : 0);
+    p.reboundActiveTimer = 22; // Stay ready to snatch rebounds throughout the entire jump arc!
+    p.actionCooldown = isHuman ? 22 : 34;
+
+    // 1. Loose ball or shot in flight -> Mid-air Block or Rebound!
     if (!b.ownerId) {
-      const isHuman = p.isUserControlled && !this.isDemo;
-      p.z = Math.max(p.z, 1);
-      p.vz = 3.8 + (p.tall ? 0.5 : 0) + (isHuman ? 0.25 : 0);
-      p.reboundActiveTimer = 22; // Stay ready to snatch the board throughout the jump arc!
-      p.actionCooldown = isHuman ? 20 : 28;
       const dist = Math.hypot(b.x - p.x, b.y - p.y);
 
       // Block an ascending shot right out of the air (rare, earned highlight play!)
@@ -1239,18 +1267,14 @@ export class EliminationGame {
       return;
     }
 
-    // 2. Opponent holds the ball -> CONTEST / BLOCK (if shooting) or STEAL swipe!
+    // 2. Opponent holds the ball and is gathering/jumping -> Contest or rare tight gather Block!
     const holder = this.getPlayerById(b.ownerId);
     if (!holder || holder.teamId === p.teamId) return;
-    const dist = Math.hypot(holder.x - p.x, holder.y - p.y);
-
     if (holder.shotCharging || holder.z > 3) {
-      // Jump to contest/block (most leaps heavily contest; tight smother can cleanly swat!)
-      p.z = Math.max(p.z, 1);
-      p.vz = 3.7 + (p.tall ? 0.4 : 0);
-      p.actionCooldown = 44;
-      if (dist < 13 + (p.tall ? 2 : 0)) {
-        const blockProb = 0.015 + p.bball.defense * 0.03 + (p.tall ? 0.025 : 0);
+      const dist = Math.hypot(holder.x - p.x, holder.y - p.y);
+      p.actionCooldown = isHuman ? 26 : 44;
+      if (dist < 13 + (p.tall ? 2 : 0) + (isHuman ? 3 : 0)) {
+        const blockProb = 0.015 + p.bball.defense * 0.03 + (p.tall ? 0.025 : 0) + (isHuman ? 0.04 : 0);
         if (this.rng() < blockProb) {
           holder.fga++;
           holder.shotCharging = false;
@@ -1269,18 +1293,34 @@ export class EliminationGame {
           if (p.teamId === 0) this.stats.userBlocks++;
         }
       }
+    }
+  }
+
+  // Button B (X/K) on defense — Clean dedicated Steal / Poke swipe!
+  performStealAction(p) {
+    if (p.actionCooldown > 0 || p.stunTimer > 0) return;
+    const b = this.ball;
+    const isHumanStealer = p.isUserControlled && !this.isDemo;
+    p.stealAnimTimer = 12;
+    p.actionCooldown = isHumanStealer ? 20 : 30;
+
+    if (!b.ownerId) {
+      this.sound.playPumpFake();
       return;
     }
 
-    // Steal attempt
-    const isHumanStealer = p.isUserControlled && !this.isDemo;
+    const holder = this.getPlayerById(b.ownerId);
+    if (!holder || holder.teamId === p.teamId) {
+      this.sound.playPumpFake();
+      return;
+    }
+
     const holderIsHuman = holder.isUserControlled && !this.isDemo;
-    p.stealAnimTimer = 12;
-    p.actionCooldown = isHumanStealer ? 20 : 30;
+    const dist = Math.hypot(holder.x - p.x, holder.y - p.y);
     p.facingX = holder.x >= p.x ? 1 : -1;
     p.facingY = clamp((holder.y - p.y) / 24, -1, 1);
 
-    if (dist < PHYSICS.stealReach + (isHumanStealer ? 4 : 1)) {
+    if (dist < PHYSICS.stealReach + (isHumanStealer ? 5 : 1)) {
       const humanEdge = isHumanStealer ? 0.10 : holderIsHuman && this.options.difficulty !== 'HARD' ? -0.10 : 0;
       const stealProb = clamp(
         0.26 + p.bball.defense * 0.40 - holder.bball.handles * 0.34 + humanEdge,
@@ -1297,6 +1337,8 @@ export class EliminationGame {
       } else {
         this.sound.playPumpFake();
       }
+    } else {
+      this.sound.playPumpFake();
     }
   }
 
@@ -1391,15 +1433,17 @@ export class EliminationGame {
     b.inPass = true;
     b.isReboundLive = false;
     b.passTargetId = receiver.id;
+    b.passElapsed = 0;
     b.lastTouchId = mgr.id;
     b.lastTeamId = mgr.teamId;
-    b.pickupLock = 4;
+    b.pickupLock = 0;
     b.x = mgr.x;
     b.y = mgr.y;
     b.z = 12;
-    b.vx = (dx / dist) * (PHYSICS.passSpeed * 1.08);
-    b.vy = (dy / dist) * (PHYSICS.passSpeed * 1.08);
-    b.vz = 1.8;
+    const estFrames = clamp(dist / (PHYSICS.passSpeed * 1.05), 5, 26);
+    b.vx = (dx / dist) * (PHYSICS.passSpeed * 1.05);
+    b.vy = (dy / dist) * (PHYSICS.passSpeed * 1.05);
+    b.vz = clamp(0.5 * PHYSICS.gravity * estFrames * 0.82, 0.75, 2.8);
     b.trail = [];
 
     this.stats.managerInterferences++;
@@ -1875,8 +1919,10 @@ export class EliminationGame {
           } else if (intent.shootHold && !p.shotCharging) {
             this.startShotOrLayup(p);
           }
-        } else if (intent.actionTap) {
-          this.performDefenseAction(p);
+        } else if (intent.jumpTap) {
+          this.performJumpAction(p);
+        } else if (intent.stealTap) {
+          this.performStealAction(p);
         }
       }
 
@@ -2039,6 +2085,26 @@ export class EliminationGame {
       b.trail.shift();
     }
 
+    // Classic 16-bit arcade pass guidance: smoothly track the intended moving teammate so passes connect cleanly!
+    if (b.inPass && b.passTargetId) {
+      b.passElapsed = (b.passElapsed || 0) + 1;
+      const target = this.getPlayerById(b.passTargetId);
+      if (target && target.status === 'ACTIVE' && b.passElapsed <= 38) {
+        const tdx = target.x - b.x;
+        const tdy = target.y - b.y;
+        const tdist = Math.hypot(tdx, tdy);
+        if (tdist > 2) {
+          const desiredVx = (tdx / tdist) * PHYSICS.passSpeed;
+          const desiredVy = (tdy / tdist) * PHYSICS.passSpeed;
+          b.vx = b.vx * 0.65 + desiredVx * 0.35;
+          b.vy = b.vy * 0.65 + desiredVy * 0.35;
+        }
+      } else if (b.passElapsed > 38) {
+        b.inPass = false;
+        b.passTargetId = null;
+      }
+    }
+
     const prevZ = b.z;
     b.x += b.vx;
     b.y += b.vy;
@@ -2102,9 +2168,11 @@ export class EliminationGame {
       b.z = 0;
       if (Math.abs(b.vz) > 0.9) {
         b.vz = -b.vz * PHYSICS.bounceRestitution;
-        b.vx *= 0.80;
-        b.vy *= 0.80;
-        b.inPass = false;
+        b.vx *= b.inPass ? 0.92 : 0.80;
+        b.vy *= b.inPass ? 0.92 : 0.80;
+        if (b.inPass && b.passElapsed > 24) {
+          b.inPass = false;
+        }
         b.inShot = false;
         if (this.state === 'PLAYING') {
           this.sound.playDribble(clamp(Math.abs(b.vz) / 4.2, 0.25, 0.95));
@@ -2142,29 +2210,40 @@ export class EliminationGame {
       let bestScore = Infinity;
       for (const p of this.players) {
         if (p.status !== 'ACTIVE' || p.stunTimer > 0) continue;
-        // Brief lock on passer so pass clears cleanly
+        // Never let the passer re-grab their own pass mid-flight
         if (b.inPass && p.id === b.lastTouchId) continue;
 
+        const isPassTarget = Boolean(b.inPass && p.id === b.passTargetId);
+        const isPassOpponent = Boolean(b.inPass && p.teamId !== b.lastTeamId);
         const isHuman = p.isUserControlled && !this.isDemo;
         const jumpingForBoard = p.z > 2 || (p.reboundActiveTimer || 0) > 0;
-        const maxCatchZ = jumpingForBoard ? 38 + p.z * 0.7 : isHuman ? 26 : 21;
+        const maxCatchZ = isPassTarget ? 32 : jumpingForBoard ? 38 + p.z * 0.7 : isHuman ? 26 : 21;
         if (b.z > maxCatchZ) continue;
 
         const d = Math.hypot(b.x - p.x, b.y - p.y);
-        const reach =
-          (jumpingForBoard ? PHYSICS.reboundReach : PHYSICS.pickupReach) +
-          (b.inPass && p.id === b.passTargetId ? 6 : 0) +
-          (p.tall ? 2 : 0) +
-          (isHuman ? 5 : 0);
+        let reach;
+        if (isPassTarget) {
+          // Generous hands for the intended pass receiver!
+          reach = PHYSICS.pickupReach + 9 + (isHuman ? 4 : 0);
+        } else if (isPassOpponent) {
+          // Opponents must be squarely in the passing lane (and pass well clear of passer) to pick it off!
+          if ((b.passElapsed || 0) < 6) continue;
+          reach = 6.5 + (p.bball.defense > 0.90 ? 1.0 : 0);
+        } else {
+          reach =
+            (jumpingForBoard ? PHYSICS.reboundReach : PHYSICS.pickupReach) +
+            (p.tall ? 2 : 0) +
+            (isHuman ? 5 : 0);
+        }
 
         if (d < reach) {
-          // Higher rebounding / active jump / user priority wins tight 50-50 scrambles!
+          // Intended pass receiver & higher rebounding / user priority win tight scrambles!
           const score =
             d -
             p.bball.rebounding * 5 -
             (jumpingForBoard ? 6 : 0) -
             (isHuman ? 5 : 0) -
-            (p.id === b.passTargetId ? 6 : 0);
+            (isPassTarget ? 18 : 0);
           if (score < bestScore) {
             bestScore = score;
             bestPicker = p;

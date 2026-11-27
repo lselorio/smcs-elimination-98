@@ -10,6 +10,8 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const crtOverlay = document.getElementById('crt-overlay');
 const padBadge = document.getElementById('pad-badge');
+const shootTitleEl = document.getElementById('touch-shoot-title');
+const shootSubEl = document.getElementById('touch-shoot-sub');
 const passTitleEl = document.getElementById('touch-pass-title');
 const passSubEl = document.getElementById('touch-pass-sub');
 
@@ -122,13 +124,37 @@ function syncDOM() {
   if (crtOverlay) {
     crtOverlay.classList.toggle('active', Boolean(game.options.crt));
   }
-  if (passTitleEl && passSubEl) {
-    if (game.mode === MODES.TEAM) {
-      passTitleEl.textContent = 'PASS';
-      passSubEl.textContent = 'SWITCH';
+  if (shootTitleEl && shootSubEl && passTitleEl && passSubEl) {
+    const user = game.getUserPlayer();
+    const userHasBall = Boolean(user && game.ball.ownerId === user.id);
+
+    if (userHasBall) {
+      shootTitleEl.textContent = 'SHOOT';
+      shootSubEl.textContent = 'TAP:FAKE';
     } else {
-      passTitleEl.textContent = 'FAKE';
-      passSubEl.textContent = 'JAB';
+      shootTitleEl.textContent = 'JUMP';
+      shootSubEl.textContent = 'BLK/REB';
+    }
+
+    if (game.mode === MODES.TEAM) {
+      if (userHasBall) {
+        passTitleEl.textContent = 'PASS';
+        passSubEl.textContent = 'TEAMMATE';
+      } else if (user && game.isUserInStealRange(user)) {
+        passTitleEl.textContent = 'STEAL';
+        passSubEl.textContent = 'SWIPE';
+      } else {
+        passTitleEl.textContent = 'SWITCH';
+        passSubEl.textContent = 'TEAMMATE';
+      }
+    } else {
+      if (userHasBall) {
+        passTitleEl.textContent = 'JAB';
+        passSubEl.textContent = 'FAKE';
+      } else {
+        passTitleEl.textContent = 'STEAL';
+        passSubEl.textContent = 'POKE';
+      }
     }
   }
   touchControls.syncState(game.state, game.isDemo, game.userEliminated, game.isUserSafe());

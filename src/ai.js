@@ -42,7 +42,8 @@ export function computePlayerAI(p, game) {
     my: 0,
     shootHold: false,
     shootRelease: false,
-    actionTap: false,   // steal / block / rebound
+    jumpTap: false,      // block / rebound jump (Button A)
+    stealTap: false,     // steal swipe (Button B)
     secondaryTap: false, // pass / pump fake / jab
   };
 
@@ -185,9 +186,9 @@ export function computePlayerAI(p, game) {
       p.actionCooldown <= 0 &&
       game.rng() < tune.blockRate * 1.4 * (0.7 + p.bball.defense * 0.6)
     ) {
-      intent.actionTap = true;
+      intent.jumpTap = true;
     } else if (ball.z > 12 && ball.z < 36 && ball.vz < 0.8 && ballDist < PHYSICS.reboundReach + 4 && game.rng() < 0.11 * p.bball.rebounding) {
-      intent.actionTap = true;
+      intent.jumpTap = true;
     }
     return intent;
   }
@@ -251,11 +252,11 @@ export function computePlayerAI(p, game) {
     // Leap to block/contest if holder is charging a shot or jumping!
     if ((holder.shotCharging || holder.z > 4) && distToHolder < PHYSICS.blockReach + 8) {
       if (game.rng() < tune.blockRate * (0.7 + p.bball.defense * 0.6)) {
-        intent.actionTap = true;
+        intent.jumpTap = true;
       }
     } else if (distToHolder < PHYSICS.stealReach + 2 && p.actionCooldown <= 0) {
       if (game.rng() < tune.stealRate * (0.65 + p.bball.defense * 0.7)) {
-        intent.actionTap = true;
+        intent.stealTap = true;
       }
     }
   }

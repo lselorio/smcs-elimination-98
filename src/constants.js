@@ -142,7 +142,7 @@ export const PHYSICS = {
   courtFriction: 0.976,
   bounceRestitution: 0.60,
   dribbleSpeed: 0.24,
-  passSpeed: 4.9,
+  passSpeed: 5.8,
   shotSweetMin: 0.56,
   shotSweetMax: 0.88,
   shotChargeFrames: 38,

@@ -448,3 +448,105 @@ test('Players transitioning to SAFE or ELIMINATED mid-jump finish landing and ne
   assert.equal(p0.z, 0, 'SAFE player should land cleanly on ground');
   assert.equal(p3.z, 0, 'ELIMINATED player should land cleanly on ground');
 });
+
+test('Unified 2-button controls: Z always jumps on defense, tap-Z pump fakes, X steals close / switches far in Team', () => {
+  // 1. Regular mode: Z = Jump (Block/Rebound), X = Steal (no defensive hop!), quick tap-Z = Pump Fake
+  const reg = new EliminationGame(null, { rng: makeSeededRng(1212), skipBoot: true });
+  reg.mode = MODES.REGULAR;
+  reg.regularCountIdx = 0;
+  reg.startMatch({ demo: false });
+  reg.beginLiveRound();
+
+  const u = reg.players[0];
+  const opp = reg.players[1];
+  u.x = 130; u.y = 128;
+  opp.x = 148; opp.y = 128;
+  reg.giveBallToPlayer(opp);
+
+  // Pressing X on defense in Regular triggers Steal swipe (and does NOT hop into the air!)
+  reg.onKeyDown('KeyX');
+  assert.equal(u.z, 0, 'X on defense should steal, not hop');
+  assert.ok(u.stealAnimTimer > 0, 'X on defense should trigger steal animation');
+
+  // Pressing Z on defense in Regular ALWAYS jumps (even when opponent is dribbling)
+  u.actionCooldown = 0;
+  reg.onKeyUp('KeyX');
+  reg.onKeyDown('KeyZ');
+  assert.ok(u.z > 0 && u.vz > 0, 'Z without ball should always jump for block/rebound');
+
+  // Quick tap of Z outside paint = Pump Fake (no shot launched!)
+  u.z = 0; u.vz = 0; u.actionCooldown = 0;
+  reg.giveBallToPlayer(u);
+  reg.onKeyUp('KeyZ');
+  reg.onKeyDown('KeyZ');
+  assert.equal(u.shotCharging, true);
+  u.shotChargeFrames = 4;
+  reg.onKeyUp('KeyZ');
+  assert.equal(reg.ball.ownerId, u.id, 'Quick tap of Z should pump fake, not shoot');
+  assert.ok(u.pumpFakeTimer > 0);
+
+  // 2. Team mode Option B: X steals when close to opposing ball handler, switches to teammate when far!
+  const tm = new EliminationGame(null, { rng: makeSeededRng(3434), skipBoot: true });
+  tm.mode = MODES.TEAM;
+  tm.teamPairIdx = 0;
+  tm.startMatch({ demo: false });
+  tm.beginLiveRound();
+
+  const t0 = tm.players[0];
+  const t1 = tm.players[1];
+  const rival = tm.players[2];
+  t0.x = 130; t0.y = 128;
+  t1.x = 190; t1.y = 160;
+  rival.x = 146; rival.y = 128; // within 30px steal range!
+  tm.giveBallToPlayer(rival);
+
+  tm.onKeyDown('KeyX');
+  assert.equal(t0.isUserControlled, true, 'Close X in Team should steal, not switch away');
+  assert.ok(t0.stealAnimTimer > 0);
+
+  // Move rival far away -> X switches control to teammate t1!
+  t0.actionCooldown = 0;
+  tm.onKeyUp('KeyX');
+  rival.x = 220; rival.y = 80;
+  tm.giveBallToPlayer(rival);
+  tm.onKeyDown('KeyX');
+  assert.equal(t1.isUserControlled, true, 'Far X in Team should switch to teammate');
+  assert.equal(t0.isUserControlled, false);
+});
+
+test('Team passing connects reliably on both close handoffs and long passes to a moving teammate', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(5656), skipBoot: true });
+  game.mode = MODES.TEAM;
+  game.teamPairIdx = 0;
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  const p0 = game.players[0];
+  const p1 = game.players[1];
+  // Move rivals out of the passing lane
+  for (let i = 2; i < game.players.length; i++) {
+    game.players[i].x = 240;
+    game.players[i].y = 190;
+  }
+
+  // Case A: Close handoff (24px) connects immediately instead of flying through due to pickupLock!
+  p0.x = 100; p0.y = 128;
+  p1.x = 124; p1.y = 128;
+  game.giveBallToPlayer(p0);
+  game.performPass(p0, p1);
+  for (let f = 0; f < 15 && game.ball.ownerId !== p1.id; f++) {
+    game.updateBallPhysics();
+  }
+  assert.equal(game.ball.ownerId, p1.id, 'Close handoff pass should connect cleanly');
+
+  // Case B: Long cross-court pass (135px) while receiver keeps moving vertically!
+  p0.x = 70; p0.y = 85;
+  p1.x = 195; p1.y = 155;
+  game.giveBallToPlayer(p0);
+  game.performPass(p0, p1);
+  for (let f = 0; f < 35 && game.ball.ownerId !== p1.id; f++) {
+    p1.y = Math.max(70, p1.y - 1.4); // receiver runs upward while ball is in flight!
+    game.updateBallPhysics();
+  }
+  assert.equal(game.ball.ownerId, p1.id, 'Long pass to moving receiver should track and connect cleanly');
+});
