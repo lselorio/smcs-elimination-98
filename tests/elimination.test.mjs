@@ -420,3 +420,31 @@ test('Pause END GAME simulates remainder of match to Final Screen, and hidden Sh
     [1, 2, 3, 4, 5]
   );
 });
+
+test('Players transitioning to SAFE or ELIMINATED mid-jump finish landing and never levitate', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(9090), skipBoot: true });
+  game.mode = MODES.REGULAR;
+  game.regularCountIdx = 0; // 4 players
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  const p0 = game.players[0];
+  const p3 = game.players[3];
+  // Put p0 and p3 mid-air (e.g. jump shot / rebound leap)
+  p0.z = 14;
+  p0.vz = 1.5;
+  p3.z = 16;
+  p3.vz = 1.0;
+
+  game.onBasketMade('p_0'); // p0 becomes SAFE mid-air
+  game.onBasketMade('p_1');
+  game.onBasketMade('p_2'); // p3 becomes ELIMINATED mid-air
+  assert.equal(p0.status, 'SAFE');
+  assert.equal(p3.status, 'ELIMINATED');
+
+  for (let i = 0; i < 40; i++) {
+    game.updateSidelinePlayers();
+  }
+  assert.equal(p0.z, 0, 'SAFE player should land cleanly on ground');
+  assert.equal(p3.z, 0, 'ELIMINATED player should land cleanly on ground');
+});

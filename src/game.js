@@ -1929,6 +1929,21 @@ export class EliminationGame {
   updateSidelinePlayers() {
     for (const p of this.players) {
       if (p.cheerTimer > 0) p.cheerTimer--;
+      if (p.status === 'SAFE' || p.status === 'ELIMINATED') {
+        // Always finish landing gravity so players who scored or were eliminated mid-jump never levitate!
+        if (p.z > 0 || p.vz > 0) {
+          p.z += p.vz;
+          p.vz -= PHYSICS.gravity * 1.15;
+          if (p.z <= 0) {
+            p.z = 0;
+            p.vz = 0;
+          }
+        }
+        if (p.stunTimer > 0) p.stunTimer--;
+        if (p.shootAnimTimer > 0) p.shootAnimTimer--;
+        if (p.pumpFakeTimer > 0) p.pumpFakeTimer--;
+        if (p.stealAnimTimer > 0) p.stealAnimTimer--;
+      }
       if (p.status === 'SAFE') {
         const dx = p.sidelineX - p.x;
         const dy = p.sidelineY - p.y;
@@ -2044,13 +2059,13 @@ export class EliminationGame {
         b.x = HOOP.x + 2;
         b.y = HOOP.y;
         b.z = HOOP.z - 3;
-        b.vx = 1.15 + this.rng() * 0.75; // Rolls gently out into the paint so scramble continues!
-        b.vy = (this.rng() - 0.5) * 1.4;
+        b.vx = 0.85 + this.rng() * 0.65; // Drops cleanly out of the net into the low paint!
+        b.vy = (this.rng() - 0.5) * 1.1;
         b.vz = -1.8;
         b.pickupLock = 16;
         this.onBasketMade(b.lastTouchId);
       } else if (!b.shotWillScore && ((crossingRimPlane && distToRim < HOOP.rimRadius + 10) || b.shotElapsed >= b.shotArcFrames)) {
-        // REALISTIC RIM CLANG / BACKBOARD REBOUND!
+        // REALISTIC RIM CLANG / BACKBOARD REBOUND (mostly drops in the paint/key, occasional long FT-line carom!)
         b.inShot = false;
         b.isReboundLive = true;
         this.rimShakeTimer = 10;
@@ -2060,9 +2075,16 @@ export class EliminationGame {
         } else {
           this.sound.playRimClang(0.95);
         }
-        b.vx = 1.5 + this.rng() * 2.1; // Pops back right onto the 66 Bond blacktop!
-        b.vy = (this.rng() - 0.5) * 3.0;
-        b.vz = 2.6 + this.rng() * 1.4;
+        const longCarom = this.rng() < 0.20;
+        if (longCarom) {
+          b.vx = 1.45 + this.rng() * 0.85;
+          b.vy = (this.rng() - 0.5) * 2.3;
+          b.vz = 1.8 + this.rng() * 1.0;
+        } else {
+          b.vx = 0.45 + this.rng() * 1.15;
+          b.vy = (this.rng() - 0.5) * 1.9;
+          b.vz = 1.2 + this.rng() * 1.1;
+        }
         b.pickupLock = 8;
         this.addBurst(HOOP.x, HOOP.y - HOOP.z, '#ff8a4c', 5);
       }
@@ -2071,7 +2093,7 @@ export class EliminationGame {
     // Backboard collision (left wall mounted board)
     if (b.x < HOOP.boardX + 4 && b.vx < 0 && Math.abs(b.y - HOOP.boardY) < HOOP.boardHalfW && b.z >= HOOP.boardZBottom && b.z <= HOOP.boardZTop) {
       b.x = HOOP.boardX + 4;
-      b.vx = Math.abs(b.vx) * 0.65;
+      b.vx = Math.abs(b.vx) * 0.55;
       this.sound.playBackboard();
     }
 
@@ -2080,8 +2102,8 @@ export class EliminationGame {
       b.z = 0;
       if (Math.abs(b.vz) > 0.9) {
         b.vz = -b.vz * PHYSICS.bounceRestitution;
-        b.vx *= 0.88;
-        b.vy *= 0.88;
+        b.vx *= 0.80;
+        b.vy *= 0.80;
         b.inPass = false;
         b.inShot = false;
         if (this.state === 'PLAYING') {
