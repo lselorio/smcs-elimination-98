@@ -28,5 +28,14 @@ Planned features & 66 Bond recess touches to build after controls and core playa
 - Winning a full Elimination run is hard and deserves a real celebration!
 - Add a distinct celebratory **Victory Screen** when the user (or user's pair in Team Elimination) wins the Championship—complete with triumphant visuals (e.g., golden confetti, cheering classmates) and dedicated victory music such as **Handel's *Hallelujah Chorus*** in 16-bit chiptune choir/organ glory (saving the recessional for non-user wins/standard finishes).
 
+## 8. Playable Manager Mode (Team Elimination)
+- Give the user the option to **play directly as the sideline Manager** (e.g., Lowell!) while their CPU pair plays on the court.
+- Run onto the wings/perimeter (staying out from under the net!) to manually plant **illegal picks/screens**, **scoop loose balls and dish** to your pair, and time the **`BEE!`** yell on missed shots—then scurry back to the sideline before getting caught!
+
+## 9. Clean Up Title Page
+- Declutter and polish the **Title Screen** (`renderTitleScreen` in `src/renderer.js`)—tighter layout, less text noise, cleaner visual hierarchy, and sharper 16-bit cartridge presentation.
+
+
+
 
 

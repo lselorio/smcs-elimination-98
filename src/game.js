@@ -766,16 +766,28 @@ export class EliminationGame {
       }
     }
 
-    // Arrange active players in a crisp 66 Bond half-court arc facing the left-wall hoop!
+    // Drop check-ball dead center of the play area with zero horizontal drift!
+    const tipX = 152;
+    const tipY = COURT.centerY;
+    this.ball = this.createBall();
+    this.ball.x = tipX;
+    this.ball.y = tipY;
+    this.ball.z = 26;
+    this.ball.vz = 1.6;
+    this.ball.vx = 0;
+    this.ball.vy = 0;
+
+    // Arrange ALL active players in a fair equidistant circle around the tip-off ball!
     const count = activePlayers.length;
+    const tipRadius = count >= 8 ? 50 : 44;
+    const baseAngle = this.rng() * Math.PI * 2;
     activePlayers.forEach((p, i) => {
-      const frac = count === 1 ? 0.5 : i / (count - 1);
-      const angle = (frac - 0.5) * Math.PI * 0.72;
-      const dist = 88 + (i % 2) * 26;
-      p.x = clamp(HOOP.x + Math.cos(angle) * dist, COURT.left + 32, COURT.right - 22);
-      p.y = clamp(HOOP.y + Math.sin(angle) * (dist * 0.68), COURT.top + 16, COURT.bottom - 16);
-      p.facingX = -1;
-      p.facingY = 0;
+      const angle = baseAngle + (i / Math.max(1, count)) * Math.PI * 2;
+      p.x = tipX + Math.cos(angle) * tipRadius;
+      p.y = tipY + Math.sin(angle) * tipRadius;
+      // Face inward toward the tip-off ball
+      p.facingX = -Math.cos(angle);
+      p.facingY = -Math.sin(angle);
     });
 
     // Arrange eliminated spectators evenly along the bottom sideline
@@ -798,15 +810,6 @@ export class EliminationGame {
       this.manager.vy = 0;
       this.manager.mgrCooldown = 160 + Math.floor(this.rng() * 140);
     }
-
-    // Drop check-ball cleanly in the middle of the key/FT line!
-    this.ball = this.createBall();
-    this.ball.x = COURT.ftX + 16;
-    this.ball.y = COURT.centerY;
-    this.ball.z = 26;
-    this.ball.vz = 1.6;
-    this.ball.vx = (this.rng() - 0.5) * 0.6;
-    this.ball.vy = (this.rng() - 0.5) * 0.6;
 
     const aliveTeams = this.getAliveTeams();
     const isFinal = aliveTeams.length === 2;

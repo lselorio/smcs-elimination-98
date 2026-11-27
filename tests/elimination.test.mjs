@@ -592,3 +592,21 @@ test('User rebound grab triggers flash ring, rebound catch SFX, and brief CPU st
   game.performStealAction(cpu);
   assert.equal(game.ball.ownerId, u.id, 'CPU should not strip user during rebound-secure grace window');
 });
+
+test('Every active player starts equidistant from the tip-off ball at the start of each round', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(777), skipBoot: true });
+  for (const countIdx of [0, 1, 2, 3]) {
+    game.mode = MODES.REGULAR;
+    game.regularCountIdx = countIdx; // 4, 6, 8, 10 players
+    game.startMatch({ demo: false });
+
+    const active = game.players.filter((p) => p.status === 'ACTIVE');
+    const dists = active.map((p) => Math.hypot(p.x - game.ball.x, p.y - game.ball.y));
+    const firstDist = dists[0];
+    for (const d of dists) {
+      assert.ok(Math.abs(d - firstDist) < 0.01, `Expected all players equidistant (got ${d} vs ${firstDist})`);
+    }
+    assert.equal(game.ball.vx, 0);
+    assert.equal(game.ball.vy, 0);
+  }
+});
