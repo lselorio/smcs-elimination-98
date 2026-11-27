@@ -1,0 +1,32 @@
+# Elimination 98 — Phase 2 / Recess Chaos Roadmap
+
+Planned features & 66 Bond recess touches to build after controls and core playability tuning:
+
+## 1. Foot Hockey Recess Crossover
+- Occasionally and randomly during live play, undrafted classmates from the neighboring **Foot Hockey 98** game sprint right across the 66 Bond blacktop chasing a bouncing neon-yellow tennis ball (`drawTennisBall` is already in `src/sprites.js`!).
+- They briefly cut across the court and physically bump/interfere with active basketball players (or deflect a loose ball) before chasing the tennis ball back off-screen.
+
+## 2. `BEE!` — Pro-Wrestling Manager Stunt (Team Elimination)
+- In Team Elimination, the sideline **Manager** (especially Lowell) can randomly yell **`BEE!`** — timed right on a **missed shot / live rebound**.
+- All opposing teams panic and scatter away from the paint/rim, while the **Manager's team** is in on the gag and stays put to easily snatch the uncontested rebound.
+
+## 3. `BEE!` Pt. 2 — Avery's Signature Play (Regular Elimination)
+- Whenever **Avery** is playing in **Regular Elimination**, he can occasionally yell **`BEE!`** on a missed shot / rebound.
+- Everyone *except* Avery scatters in panic, leaving Avery wide open to grab the rebound and stroll in for an easy layup to advance **`SAFE!`** to the next round.
+
+## 4. Manager Court Boundary (Stay Out From Under the Net)
+- When the **Manager** sneaks onto the court to set an illegal pick/screen (or scoop a loose ball), restrict their movement zone so they operate around the wings, perimeter, and high post—**never entering the paint/restricted area directly under the hoop/net** (keeping the rim area uncluttered and making sideline interference look natural).
+
+## 5. English *Magnificat* Boot Opening
+- Record a new **English *Magnificat*** boot intro chant, export `.ogg` + Safari `.mp3` into `assets/audio/`, and wire its synced `spinFrames` / `voiceFrame` / `totalFrames` timings into `BOOT_CHANTS` in `src/audio.js`.
+
+## 6. Additional New Music & Alternate Recessional
+- Expand the chiptune choir/organ soundtrack beyond the shared Foot Hockey 98 scores.
+- Identify a fresh cathedral organ **recessional** in the spirit of the *Widor Toccata* (e.g., Boëllmann *Toccata* from *Suite Gothique*, Mulet *Carillon-Sortie*, Vierne *Final* from Symphony No. 1, or Bach *Toccata* / *Little Fugue in G Minor*) plus additional public-domain SMCS choral BGM (e.g., Byrd/Mozart *Ave Verum Corpus*, Tallis *If Ye Love Me*, Bruckner *Locus Iste*, Victoria *O Magnum Mysterium*).
+
+## 7. Dedicated User Victory Screen + *Hallelujah Chorus*
+- Winning a full Elimination run is hard and deserves a real celebration!
+- Add a distinct celebratory **Victory Screen** when the user (or user's pair in Team Elimination) wins the Championship—complete with triumphant visuals (e.g., golden confetti, cheering classmates) and dedicated victory music such as **Handel's *Hallelujah Chorus*** in 16-bit chiptune choir/organ glory (saving the recessional for non-user wins/standard finishes).
+
+
+
