@@ -17,16 +17,21 @@ Planned features & 66 Bond recess touches to build after controls and core playa
 ## 4. Manager Court Boundary (Stay Out From Under the Net)
 - When the **Manager** sneaks onto the court to set an illegal pick/screen (or scoop a loose ball), restrict their movement zone so they operate around the wings, perimeter, and high post—**never entering the paint/restricted area directly under the hoop/net** (keeping the rim area uncluttered and making sideline interference look natural).
 
-## 5. English *Magnificat* Boot Opening
-- Record a new **English *Magnificat*** boot intro chant, export `.ogg` + Safari `.mp3` into `assets/audio/`, and wire its synced `spinFrames` / `voiceFrame` / `totalFrames` timings into `BOOT_CHANTS` in `src/audio.js`.
+## 5. Custom Elimination 98 Boot Intros (Msgr. Armstrong *Magnificat* & *Ave Maria*)
+- Give **Elimination 98** its own dedicated pair of uninterruptible boot intros (distinct from Foot Hockey 98's *Gloria* / Latin *Magnificat*):
+  1. **Msgr. Armstrong *Magnificat*** (new English recording)
+  2. ***Ave Maria*** (new Gregorian chant recording)
+- Export both as `.ogg` + Safari `.mp3` into `assets/audio/`, and wire their synced `spinFrames` / `voiceFrame` / `totalFrames` timings into `BOOT_CHANTS` in `src/audio.js`.
 
 ## 6. Additional New Music & Alternate Recessional
 - Expand the chiptune choir/organ soundtrack beyond the shared Foot Hockey 98 scores.
 - Identify a fresh cathedral organ **recessional** in the spirit of the *Widor Toccata* (e.g., Boëllmann *Toccata* from *Suite Gothique*, Mulet *Carillon-Sortie*, Vierne *Final* from Symphony No. 1, or Bach *Toccata* / *Little Fugue in G Minor*) plus additional public-domain SMCS choral BGM (e.g., Byrd/Mozart *Ave Verum Corpus*, Tallis *If Ye Love Me*, Bruckner *Locus Iste*, Victoria *O Magnum Mysterium*).
 
-## 7. Dedicated User Victory Screen + *Hallelujah Chorus*
+## 7. Dedicated User Victory Screen + *"In Royal Knights From Courts on High"* Refrain
 - Winning a full Elimination run is hard and deserves a real celebration!
-- Add a distinct celebratory **Victory Screen** when the user (or user's pair in Team Elimination) wins the Championship—complete with triumphant visuals (e.g., golden confetti, cheering classmates) and dedicated victory music such as **Handel's *Hallelujah Chorus*** in 16-bit chiptune choir/organ glory (saving the recessional for non-user wins/standard finishes).
+- Add a distinct celebratory **Victory Screen** when the user (or user's pair in Team Elimination) wins the Championship—complete with triumphant visuals (e.g., golden confetti, cheering classmates).
+- Play the **refrain from *"In Royal Knights From Courts on High"***, **uninterruptible** (just like the boot intro and Palestrina *Amen*), saving the recessional for non-user wins/standard finishes.
+- **Music pipeline:** Read the provided sheet music → convert to MIDI (following the same sheet-music-to-MIDI workflow used in the Tenebrae project) → convert into a 16-bit chiptune choir/organ score module in `src/music/`.
 
 ## 8. Playable Manager Mode (Team Elimination)
 - Give the user the option to **play directly as the sideline Manager** (e.g., Lowell!) while their CPU pair plays on the court.

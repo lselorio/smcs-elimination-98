@@ -61,7 +61,7 @@ const BASKETBALL_PROFILES = {
     note: 'CRAFTY MIDRANGE',
   },
   LOWELL: {
-    shooting: 0.77, finishing: 0.78, handles: 0.82, speed: 1.84, defense: 0.84, rebounding: 0.74, strength: 0.76,
+    shooting: 0.71, finishing: 0.72, handles: 0.75, speed: 1.80, defense: 0.79, rebounding: 0.69, strength: 0.70,
     note: 'MARQUEE WRESTLING MGR',
     managerCraft: 0.98,
   },
@@ -99,13 +99,29 @@ const BASKETBALL_PROFILES = {
     shooting: 0.76, finishing: 0.77, handles: 0.77, speed: 1.81, defense: 0.78, rebounding: 0.77, strength: 0.78,
     note: 'RELIABLE TEAMMATE',
   },
+  'J-RAY': {
+    shooting: 0.76, finishing: 0.76, handles: 0.78, speed: 1.81, defense: 0.78, rebounding: 0.75, strength: 0.76,
+    note: 'STEADY ALL-AROUND',
+  },
+  GEORGE: {
+    shooting: 0.76, finishing: 0.77, handles: 0.76, speed: 1.80, defense: 0.77, rebounding: 0.77, strength: 0.78,
+    note: 'SOLID REGULAR',
+  },
+  SAM: {
+    shooting: 0.67, finishing: 0.71, handles: 0.67, speed: 1.70, defense: 0.70, rebounding: 0.80, strength: 0.74,
+    note: 'TALL STEADY LENGTH',
+  },
+  JOHN: {
+    shooting: 0.58, finishing: 0.64, handles: 0.58, speed: 1.56, defense: 0.64, rebounding: 0.76, strength: 0.70,
+    note: 'TALL SLOW & RAW',
+  },
   KEVIN: {
     shooting: 0.62, finishing: 0.76, handles: 0.72, speed: 2.10, defense: 0.78, rebounding: 0.74, strength: 0.68,
     note: 'PURE TRACK SPEED',
   },
   BRENDAN: {
-    shooting: 0.56, finishing: 0.75, handles: 0.58, speed: 1.56, defense: 0.74, rebounding: 0.96, strength: 1.00,
-    note: 'TOWERING GLASS CRASHER',
+    shooting: 0.62, finishing: 0.99, handles: 0.72, speed: 1.70, defense: 0.92, rebounding: 0.99, strength: 1.00,
+    note: '66 BOND SHAQ - PAINT BEAST',
   },
   BAKER: {
     shooting: 0.66, finishing: 0.77, handles: 0.68, speed: 1.60, defense: 0.76, rebounding: 0.88, strength: 0.88,
@@ -137,6 +153,10 @@ const BASKETBALL_PROFILES = {
     shooting: 0.63, finishing: 0.64, handles: 0.66, speed: 1.66, defense: 0.65, rebounding: 0.61, strength: 0.62,
     note: 'SCRAPPY LONGSHOT',
   },
+  PATRICK: {
+    shooting: 0.62, finishing: 0.63, handles: 0.65, speed: 1.65, defense: 0.64, rebounding: 0.60, strength: 0.60,
+    note: 'PLUCKY LONGSHOT',
+  },
   ISTVAN: {
     shooting: 0.42, finishing: 0.48, handles: 0.44, speed: 1.32, defense: 0.42, rebounding: 0.56, strength: 0.72,
     note: 'PURE 66 BOND CHAOS',
@@ -145,9 +165,11 @@ const BASKETBALL_PROFILES = {
 
 function computeOverall(b) {
   const speedNorm = Math.min(1, Math.max(0.35, (b.speed - 1.2) / 0.92));
+  const primaryScore = Math.max(b.shooting, b.finishing);
+  const secondaryScore = Math.min(b.shooting, b.finishing);
   const weighted =
-    b.shooting * 0.28 +
-    b.finishing * 0.18 +
+    primaryScore * 0.28 +
+    secondaryScore * 0.18 +
     b.handles * 0.16 +
     speedNorm * 0.14 +
     b.defense * 0.12 +

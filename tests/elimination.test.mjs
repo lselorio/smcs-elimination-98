@@ -21,9 +21,9 @@ function makeSeededRng(seed = 123456789) {
   };
 }
 
-test('Scouting preserves all 29 roster classmates and ranks standout hoopers & Lowell manager', () => {
-  assert.equal(CLASSMATES.length, 29);
-  assert.equal(BASKETBALL_ROSTER.length, 29);
+test('Scouting preserves all 34 roster classmates and ranks standout hoopers, newcomers & Lowell manager', () => {
+  assert.equal(CLASSMATES.length, 34);
+  assert.equal(BASKETBALL_ROSTER.length, 34);
 
   for (const name of ['SANFORD', 'RICH', 'ERNIE', 'PAES', 'MASANGKAY']) {
     const p = BASKETBALL_BY_NAME.get(name);
@@ -37,6 +37,36 @@ test('Scouting preserves all 29 roster classmates and ranks standout hoopers & L
   const topRanked = [...BASKETBALL_ROSTER].sort((a, b) => b.bball.ovr - a.bball.ovr);
   assert.equal(topRanked[0].name, 'SANFORD');
   assert.ok(topRanked[0].bball.ovr > topRanked[1].bball.ovr, 'SANFORD should be strictly #1 OVR');
+
+  // Verify the 5 Foot Hockey 98 classmates & their exact traits / relative basketball ratings
+  const sam = BASKETBALL_BY_NAME.get('SAM');
+  const john = BASKETBALL_BY_NAME.get('JOHN');
+  const jray = BASKETBALL_BY_NAME.get('J-RAY');
+  const george = BASKETBALL_BY_NAME.get('GEORGE');
+  const patrick = BASKETBALL_BY_NAME.get('PATRICK');
+  const fizz = BASKETBALL_BY_NAME.get('FIZZ');
+  const istvan = BASKETBALL_BY_NAME.get('ISTVAN');
+
+  assert.equal(sam.tall, true);
+  assert.equal(sam.hair, '#8f3f24');
+  assert.equal(john.tall, true);
+  assert.equal(jray.hairStyle, 'thick');
+  assert.equal(jray.glasses, true);
+  assert.equal(george.hairStyle, 'messy');
+  assert.equal(patrick.short, true);
+  assert.equal(patrick.glasses, true);
+
+  assert.ok(jray.bball.ovr > sam.bball.ovr, 'Average J-Ray should rate above mediocre Sam');
+  assert.ok(george.bball.ovr > sam.bball.ovr, 'Average George should rate above mediocre Sam');
+  assert.ok(sam.bball.ovr > john.bball.ovr + 4, 'Sam should rate noticeably above John');
+  assert.ok(Math.abs(patrick.bball.ovr - fizz.bball.ovr) <= 2, 'Patrick should be right around Fizz level');
+  assert.ok(patrick.bball.ovr > istvan.bball.ovr + 10, 'Patrick should still rate well ahead of Istvan');
+
+  // Brendan is 66 Bond Shaq: right around Ponesse, a notch below the standout top 5!
+  const brendan = BASKETBALL_BY_NAME.get('BRENDAN');
+  const ponesse = BASKETBALL_BY_NAME.get('PONESSE');
+  assert.ok(Math.abs(brendan.bball.ovr - ponesse.bball.ovr) <= 2, 'Brendan should rate right around Ponesse');
+  assert.ok(brendan.bball.finishing >= 0.96 && brendan.bball.rebounding >= 0.98);
 
   const lowell = BASKETBALL_BY_NAME.get(PREFERRED_MANAGER_NAME);
   assert.ok(lowell);

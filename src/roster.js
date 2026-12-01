@@ -354,6 +354,61 @@ export const CLASSMATES = [
     // Short, glasses, right around Fizz level (still well ahead of Istvan)
     stats: { speed: 1.63, kick: 4.48, control: 0.67, hands: 0.66, reflex: 0.65, checking: 0.62 },
   },
+  {
+    name: 'SAM',
+    tall: true,
+    skin: '#f5ccb0',       // White
+    hair: '#8f3f24',       // Brown-red
+    hairStyle: 'part',
+    sneakers: '#232836',
+    gloveColor: '#8c4b22',
+    // Tall, not especially athletic (mediocre / slightly below average)
+    stats: { speed: 1.70, kick: 4.70, control: 0.71, hands: 0.70, reflex: 0.69, checking: 0.72 },
+  },
+  {
+    name: 'JOHN',
+    tall: true,
+    skin: '#f3c8a6',       // White
+    hair: '#5c3b20',       // Brown
+    hairStyle: 'part',
+    sneakers: '#e8ecf4',
+    gloveColor: '#7a3f1a',
+    // Tall, not athletic, noticeably worse than Sam
+    stats: { speed: 1.56, kick: 4.30, control: 0.60, hands: 0.59, reflex: 0.58, checking: 0.64 },
+  },
+  {
+    name: 'J-RAY',
+    skin: '#7c4c2f',       // Dark brown
+    hair: '#151316',
+    hairStyle: 'thick',    // Big voluminous layered head of hair (not an afro)
+    glasses: true,
+    sneakers: '#ffffff',
+    gloveColor: '#8c4b22',
+    // Average all-around player
+    stats: { speed: 1.81, kick: 5.15, control: 0.82, hands: 0.82, reflex: 0.80, checking: 0.79 },
+  },
+  {
+    name: 'GEORGE',
+    skin: '#f4c8a6',       // White
+    hair: '#59371e',       // Brown
+    hairStyle: 'messy',
+    sneakers: '#1d222e',
+    gloveColor: '#7a3f1a',
+    // Average all-around player
+    stats: { speed: 1.80, kick: 5.15, control: 0.81, hands: 0.81, reflex: 0.80, checking: 0.80 },
+  },
+  {
+    name: 'PATRICK',
+    short: true,
+    skin: '#efca9e',       // Asian
+    hair: '#141316',
+    hairStyle: 'part',
+    glasses: true,
+    sneakers: '#ffffff',
+    gloveColor: '#7a3f1a',
+    // Short, glasses, terrible player right around Fizz level (still ahead of Istvan)
+    stats: { speed: 1.62, kick: 4.46, control: 0.66, hands: 0.65, reflex: 0.64, checking: 0.61 },
+  },
 ];
 
 function shuffled(arr, rng = Math.random) {

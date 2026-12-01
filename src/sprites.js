@@ -472,6 +472,20 @@ export function drawSkater(ctx, p, team, tick, uniformMode = 'default') {
     ctx.fillRect(x - 3, hy - 3, 2, 1);
     ctx.fillRect(x, hy - 3, 2, 1);
     ctx.fillRect(x + 2, hy - 3, 2, 1);
+  } else if (p.hairStyle === 'thick') {
+    // Big voluminous layered head of hair (sleek & layered, NOT an afro!)
+    ctx.fillStyle = '#0c0e14';
+    ctx.fillRect(x - 5 - hw, hy - 4, 10 + hw * 2, 1);
+    ctx.fillStyle = p.hair;
+    ctx.fillRect(x - 5 - hw, hy - 3, 10 + hw * 2, 4);
+    ctx.fillRect(x - 4 - hw, hy - 4, 8 + hw * 2, 1);
+    // Fuller layered sides framing the temples
+    ctx.fillRect(x - 5 - hw, hy + 1, 2, 3);
+    ctx.fillRect(x + 3 + hw, hy + 1, 2, 3);
+    // Subtle layered sweep sheen
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(x - 3, hy - 3, 4, 1);
+    ctx.fillRect(x + 1, hy - 2, 2, 1);
   } else if (p.hairStyle === 'pony') {
     ctx.fillRect(x - 4 - hw, hy - 2, 8 + hw * 2, 3);
     ctx.fillRect(x - 5 - hw, hy, 1, 3);
@@ -502,7 +516,11 @@ export function drawSkater(ctx, p, team, tick, uniformMode = 'default') {
   } else if (p.hairStyle !== 'bald') {
     // Hair covers back of head
     ctx.fillStyle = p.hair;
-    ctx.fillRect(x - 4 - hw, hy + 1, 8 + hw * 2, 4);
+    if (p.hairStyle === 'thick') {
+      ctx.fillRect(x - 5 - hw, hy, 10 + hw * 2, 5);
+    } else {
+      ctx.fillRect(x - 4 - hw, hy + 1, 8 + hw * 2, 4);
+    }
   }
 
   // If holding the caught tennis ball in hands, draw it clutched visibly right in front!
@@ -1358,6 +1376,20 @@ export function drawHooper(ctx, p, tick, uniformMode = 'default', hasBall = fals
     ctx.fillRect(x - 3, hy - 3, 2, 1);
     ctx.fillRect(x, hy - 3, 2, 1);
     ctx.fillRect(x + 2, hy - 3, 2, 1);
+  } else if (p.hairStyle === 'thick') {
+    // Big voluminous layered head of hair (sleek & layered, NOT an afro!)
+    ctx.fillStyle = '#0c0e14';
+    ctx.fillRect(x - 5 - hw, hy - 4, 10 + hw * 2, 1);
+    ctx.fillStyle = p.hair;
+    ctx.fillRect(x - 5 - hw, hy - 3, 10 + hw * 2, 4);
+    ctx.fillRect(x - 4 - hw, hy - 4, 8 + hw * 2, 1);
+    // Fuller layered sides framing the temples
+    ctx.fillRect(x - 5 - hw, hy + 1, 2, 3);
+    ctx.fillRect(x + 3 + hw, hy + 1, 2, 3);
+    // Subtle layered sweep sheen
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(x - 3, hy - 3, 4, 1);
+    ctx.fillRect(x + 1, hy - 2, 2, 1);
   } else if (p.hairStyle === 'buzz') {
     ctx.fillRect(x - 4 - hw, hy - 1, 8 + hw * 2, 2);
   } else {
@@ -1383,7 +1415,11 @@ export function drawHooper(ctx, p, tick, uniformMode = 'default', hasBall = fals
     }
   } else if (p.hairStyle !== 'bald') {
     ctx.fillStyle = p.hair;
-    ctx.fillRect(x - 4 - hw, hy + 1, 8 + hw * 2, 4);
+    if (p.hairStyle === 'thick') {
+      ctx.fillRect(x - 5 - hw, hy, 10 + hw * 2, 5);
+    } else {
+      ctx.fillRect(x - 4 - hw, hy + 1, 8 + hw * 2, 4);
+    }
   }
 
   // Wrestling Manager megaphone / clipboard prop when pacing on sideline!
