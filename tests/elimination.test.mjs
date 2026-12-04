@@ -500,6 +500,7 @@ test('Unified 2-button controls: Z always jumps on defense, tap-Z pump fakes, X 
 
   // Pressing Z on defense in Regular ALWAYS jumps (even when opponent is dribbling)
   u.actionCooldown = 0;
+  reg.giveBallToPlayer(opp); // ensure opponent still has ball even if X steal succeeded!
   reg.onKeyUp('KeyX');
   reg.onKeyDown('KeyZ');
   assert.ok(u.z > 0 && u.vz > 0, 'Z without ball should always jump for block/rebound');
@@ -639,4 +640,52 @@ test('Every active player starts equidistant from the tip-off ball at the start 
     assert.equal(game.ball.vx, 0);
     assert.equal(game.ball.vy, 0);
   }
+});
+
+test('Foot Hockey Recess Crossover spawns 2-3 undrafted classmates, can be kicked away while dribbling, and respects RECESS CHAOS option', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(1998), skipBoot: true });
+  game.mode = MODES.REGULAR;
+  game.regularCountIdx = 1; // 6 players
+  game.startMatch({ demo: false });
+  game.beginLiveRound();
+
+  // Disabled when recessChaos is OFF
+  game.options.recessChaos = false;
+  assert.equal(game.spawnFootHockeyCrossover(), false);
+  assert.equal(game.footHockey, null);
+
+  // Enabled when recessChaos is ON
+  game.options.recessChaos = true;
+  assert.equal(game.spawnFootHockeyCrossover(), true);
+  assert.ok(game.footHockey);
+  assert.ok(game.footHockey.runners.length >= 2 && game.footHockey.runners.length <= 3);
+
+  // Runners must be strictly undrafted (zero overlap with active basketball players!)
+  const activeNames = new Set(game.players.map((p) => p.name));
+  for (const r of game.footHockey.runners) {
+    assert.equal(activeNames.has(r.name), false, `Foot Hockey runner ${r.name} should not duplicate an active basketball player`);
+  }
+
+  // User dribbling the basketball runs into the tennis ball -> kicks it away WITHOUT losing the basketball!
+  const u = game.players[0];
+  game.giveBallToPlayer(u);
+  const tb = game.footHockey.ball;
+  tb.x = u.x + 5;
+  tb.y = u.y;
+  tb.z = 2;
+  tb.vx = -1;
+  tb.vy = 0;
+  tb.kickCooldown = 0;
+  u.vx = 1.6;
+  u.vy = 0;
+  game.updateFootHockeyCrossover();
+  assert.equal(tb.kickedAway, true, 'Running into the tennis ball should kick it away');
+  assert.ok(tb.vx > 2.5, 'Tennis ball should be booted outward away from court');
+  assert.equal(game.ball.ownerId, u.id, 'Kicking the tennis ball should not make the user drop the basketball');
+
+  // Once booted off-screen, Foot Hockey runners chase it off-screen and clear out cleanly!
+  for (let i = 0; i < 240 && game.footHockey; i++) {
+    game.updateFootHockeyCrossover();
+  }
+  assert.equal(game.footHockey, null, 'Foot Hockey crossover should exit cleanly off-screen after ball is booted away');
 });

@@ -2,9 +2,10 @@
 
 Planned features & 66 Bond recess touches to build after controls and core playability tuning:
 
-## 1. Foot Hockey Recess Crossover
-- Occasionally and randomly during live play, undrafted classmates from the neighboring **Foot Hockey 98** game sprint right across the 66 Bond blacktop chasing a bouncing neon-yellow tennis ball (`drawTennisBall` is already in `src/sprites.js`!).
-- They briefly cut across the court and physically bump/interfere with active basketball players (or deflect a loose ball) before chasing the tennis ball back off-screen.
+## 1. Foot Hockey Recess Crossover ✅
+- Occasionally and randomly during live play (including the Final Round, toggleable via **Options → `RECESS CHAOS`**), 2–3 undrafted classmates from the neighboring **Foot Hockey 98** game sprint across the 66 Bond blacktop chasing a bouncing neon-yellow tennis ball (`drawTennisBall`).
+- They physically bump/interfere with active basketball players (and can deflect a loose basketball).
+- Running into their tennis ball boots it away (even while dribbling the basketball!), and pressing `X/K` next to it unleashes a booming Foot Hockey power-kick sending them scrambling back off-screen.
 
 ## 2. `BEE!` — Pro-Wrestling Manager Stunt (Team Elimination)
 - In Team Elimination, the sideline **Manager** (especially Lowell) can randomly yell **`BEE!`** — timed right on a **missed shot / live rebound**.

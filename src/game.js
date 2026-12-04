@@ -61,6 +61,9 @@ const NULL_SOUND = {
   playClearConfirm() {},
   playClearDeny() {},
   playReboundCatch() {},
+  playBounce() {},
+  playKick() {},
+  playPowerKick() {},
   playPass() {},
 };
 
@@ -90,6 +93,7 @@ export class EliminationGame {
       uniformMode: 'default', // 'default' | 'dress'
       managerMode: 'AUTO',    // 'AUTO' | 'USER' | 'OFF'
       difficulty: 'NORMAL',   // 'EASY' | 'NORMAL' | 'HARD'
+      recessChaos: true,      // Foot Hockey recess crossovers (& future BEE! chaos)
       crt: true,
     };
 
@@ -114,6 +118,9 @@ export class EliminationGame {
     this.players = [];
     this.teams = [];
     this.manager = null;
+    this.undrafted = [];
+    this.footHockey = null;
+    this.footHockeyCooldown = 0;
     this.ball = this.createBall();
     this.roundNumber = 1;
     this.roundTimer = 0;
@@ -476,7 +483,7 @@ export class EliminationGame {
   }
 
   handleOptionsInput(code) {
-    const rowCount = 6;
+    const rowCount = 7;
     if (code === 'Escape') {
       this.state = 'TITLE';
       this.sound.playMenuSelect();
@@ -510,10 +517,12 @@ export class EliminationGame {
         const i = DIFFICULTIES.indexOf(this.options.difficulty);
         this.options.difficulty = DIFFICULTIES[(i + dir + DIFFICULTIES.length) % DIFFICULTIES.length];
       } else if (this.optionsCursor === 3) {
-        this.options.crt = !this.options.crt;
+        this.options.recessChaos = !this.options.recessChaos;
       } else if (this.optionsCursor === 4) {
-        this.sound.cycleMusicTrack();
+        this.options.crt = !this.options.crt;
       } else if (this.optionsCursor === 5) {
+        this.sound.cycleMusicTrack();
+      } else if (this.optionsCursor === 6) {
         this.beginBoot();
       }
     }
@@ -627,6 +636,8 @@ export class EliminationGame {
       );
     }
 
+    this.undrafted = draft.undrafted || [];
+    this.footHockey = null;
     this.teams = draft.teams.map((t) => ({
       ...t,
       status: 'ACTIVE', // 'ACTIVE' | 'SAFE' | 'ELIMINATED'
@@ -717,6 +728,8 @@ export class EliminationGame {
     this.rimShakeTimer = 0;
     this.mustClear = false;
     this.clearFlashTimer = 0;
+    this.footHockey = null;
+    this.footHockeyCooldown = 660 + Math.floor(this.rng() * 840); // ~11-25s before first potential crossover
 
     // Reset surviving teams & players to ACTIVE; keep ELIMINATED on bottom sideline
     for (const t of this.teams) {
@@ -963,6 +976,15 @@ export class EliminationGame {
   onUserSecondaryDown() {
     const p = this.getUserPlayer();
     if (!p || p.stunTimer > 0) return;
+
+    // If a stray Foot Hockey tennis ball is right at your feet (and you don't hold the basketball), punt it away!
+    if (this.ball.ownerId !== p.id && this.footHockey && this.footHockey.ball) {
+      const tb = this.footHockey.ball;
+      if (tb.z < 24 && Math.hypot(tb.x - p.x, tb.y - p.y) < 24) {
+        this.kickTennisBall(p, true);
+        return;
+      }
+    }
 
     if (this.mode === MODES.TEAM) {
       const mate = this.players.find((pl) => pl.teamId === p.teamId && pl.id !== p.id && pl.status === 'ACTIVE');
@@ -1863,8 +1885,295 @@ export class EliminationGame {
     if (this.manager) {
       updateManagerAI(this.manager, this);
     }
+    this.updateFootHockeyCrossover();
     this.updateBallPhysics();
     this.resolvePlayerCollisions();
+  }
+
+  // === FOOT HOCKEY 98 RECESS CROSSOVER (OPTIONAL, CAN HAPPEN IN ANY ROUND INCLUDING FINAL!) ===
+  spawnFootHockeyCrossover() {
+    if (!this.options.recessChaos || this.footHockey) return false;
+
+    const usedNames = new Set(this.players.map((p) => p.name));
+    if (this.manager) usedNames.add(this.manager.name);
+    const candidates = (this.undrafted.length > 0 ? this.undrafted : BASKETBALL_ROSTER).filter(
+      (c) => !usedNames.has(c.name)
+    );
+    if (candidates.length < 2) return false;
+
+    // Pick 2 or 3 undrafted Foot Hockey classmates!
+    const pool = [...candidates];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const runnerCount = Math.min(pool.length, this.rng() < 0.55 ? 3 : 2);
+    const chosen = pool.slice(0, runnerCount);
+
+    // Enter from the right or bottom-right (where the neighboring 66 Bond Foot Hockey game takes place!)
+    const fromBottom = this.rng() < 0.42;
+    const startX = fromBottom ? 185 + this.rng() * 88 : 326;
+    const startY = fromBottom ? 244 : 84 + this.rng() * 96;
+    const targetX = 112 + this.rng() * 96;
+    const targetY = 86 + this.rng() * 88;
+    const dx = targetX - startX;
+    const dy = targetY - startY;
+    const dist = Math.max(1, Math.hypot(dx, dy));
+    const entrySpeed = 2.7 + this.rng() * 0.9;
+
+    const tennisBall = {
+      x: startX,
+      y: startY,
+      z: 10,
+      vx: (dx / dist) * entrySpeed,
+      vy: (dy / dist) * entrySpeed,
+      vz: 2.1 + this.rng() * 0.7,
+      trail: [],
+      isThrow: false,
+      kickCooldown: 10,
+      kickedAway: false,
+      kicksByRunners: 0,
+    };
+
+    const runners = chosen.map((mate, idx) => ({
+      ...mate,
+      id: `fh_${idx}`,
+      team: idx % 2 === 0 ? 'home' : 'away',
+      wearsJacket: false,
+      x: startX + (fromBottom ? (idx - 1) * 20 : 18 + idx * 14),
+      y: startY + (fromBottom ? 16 + idx * 12 : (idx - 1) * 18),
+      vx: 0,
+      vy: 0,
+      facingX: -1,
+      facingY: 0,
+      animOffset: idx * 1.4,
+      kickTimer: 0,
+      windupFrames: 0,
+      stunTimer: 0,
+      holdingBall: false,
+      catchAnim: 0,
+    }));
+
+    this.footHockey = {
+      ball: tennisBall,
+      runners,
+      elapsed: 0,
+      maxFrames: 540, // ~9s max stay before runners naturally chase back off-court
+      exitX: fromBottom ? 235 : 344,
+      exitY: fromBottom ? 256 : 140,
+      exiting: false,
+    };
+
+    this.sound.playKick(0.85);
+    this.setHudTicker('FOOT HOCKEY!', '#d9ff2e', 65);
+    return true;
+  }
+
+  kickTennisBall(kicker, isPower = false) {
+    if (!this.footHockey || !this.footHockey.ball) return false;
+    const tb = this.footHockey.ball;
+    if (tb.kickCooldown > 0) return false;
+
+    // Aim cleanly back off the right / bottom-right edge (blended with kicker's facing/movement!)
+    const mvx = Math.abs(kicker.vx || 0) > 0.2 ? kicker.vx : kicker.facingX || 1;
+    const mvy = Math.abs(kicker.vy || 0) > 0.2 ? kicker.vy : kicker.facingY || 0.2;
+    const mag = Math.max(0.01, Math.hypot(mvx, mvy));
+    // Bias outward right/down so kicking their ball genuinely clears them off the basketball court!
+    let dirX = (mvx / mag) * 0.55 + 0.85;
+    let dirY = (mvy / mag) * 0.65 + 0.18;
+    const dMag = Math.max(0.01, Math.hypot(dirX, dirY));
+    dirX /= dMag;
+    dirY /= dMag;
+
+    const power = isPower ? 6.4 : 4.5;
+    tb.vx = dirX * power;
+    tb.vy = dirY * power;
+    tb.vz = isPower ? 3.5 : 2.3;
+    tb.kickCooldown = 14;
+    tb.kickedAway = true;
+
+    this.footHockey.exitX = dirX > 0.3 ? 346 : clamp(tb.x + dirX * 140, 180, 346);
+    this.footHockey.exitY = dirY > 0.45 ? 256 : clamp(tb.y + dirY * 90, 74, 256);
+
+    this.addBurst(tb.x, tb.y - tb.z, '#d9ff2e', isPower ? 8 : 5);
+    if (isPower) {
+      this.sound.playPowerKick();
+      this.screenShake = Math.max(this.screenShake, 3);
+    } else {
+      this.sound.playKick(0.95);
+    }
+
+    if (kicker.isUserControlled && !this.isDemo) {
+      this.setHudTicker(isPower ? 'BOOTED!' : 'KICKED!', '#d9ff2e', 45);
+    }
+    return true;
+  }
+
+  updateFootHockeyCrossover() {
+    if (!this.options.recessChaos) {
+      this.footHockey = null;
+      return;
+    }
+
+    if (!this.footHockey) {
+      if (this.simulating) return;
+      if (this.footHockeyCooldown > 0) {
+        this.footHockeyCooldown--;
+      } else if (this.rng() < 0.012) {
+        this.spawnFootHockeyCrossover();
+      }
+      return;
+    }
+
+    const fh = this.footHockey;
+    const tb = fh.ball;
+    fh.elapsed++;
+    if (tb.kickCooldown > 0) tb.kickCooldown--;
+
+    // 1. Tennis ball 2.5D physics + Foot Hockey orange speed trail when booted hard!
+    const hSpeed = Math.hypot(tb.vx, tb.vy);
+    if (hSpeed > 3.2 || tb.kickedAway) {
+      tb.trail.push({ x: tb.x, y: tb.y, z: tb.z });
+      if (tb.trail.length > 6) tb.trail.shift();
+    } else if (tb.trail.length > 0) {
+      tb.trail.shift();
+    }
+
+    tb.x += tb.vx;
+    tb.y += tb.vy;
+    tb.z += tb.vz;
+    tb.vz -= PHYSICS.gravity;
+
+    if (tb.z <= 0) {
+      tb.z = 0;
+      if (Math.abs(tb.vz) > 0.9) {
+        tb.vz = -tb.vz * 0.72;
+        tb.vx *= 0.90;
+        tb.vy *= 0.90;
+        if (tb.x < 326 && tb.y < 246) {
+          this.sound.playBounce(clamp(Math.abs(tb.vz) / 4.0, 0.25, 0.9));
+        }
+      } else {
+        tb.vz = 0;
+        tb.vx *= 0.95;
+        tb.vy *= 0.95;
+      }
+    }
+
+    // Bounce off top black-brick wall & left brick wall (open right & bottom to exit back to yard!)
+    if (tb.x < COURT.left + 4) {
+      tb.x = COURT.left + 4;
+      tb.vx = Math.abs(tb.vx) * 0.78;
+      this.sound.playBounce(0.6);
+    }
+    if (tb.y < COURT.top + 4) {
+      tb.y = COURT.top + 4;
+      tb.vy = Math.abs(tb.vy) * 0.78;
+      this.sound.playBounce(0.6);
+    }
+
+    const ballOffScreen = tb.x > 332 || tb.y > 248;
+    if (ballOffScreen || fh.elapsed >= fh.maxFrames) {
+      fh.exiting = true;
+    }
+
+    // 2. Basketball players running into the tennis ball kick it away (even while dribbling!)
+    if (!ballOffScreen && tb.z < 20 && tb.kickCooldown <= 0) {
+      for (const p of this.players) {
+        if (p.status !== 'ACTIVE' || p.stunTimer > 0) continue;
+        const d = Math.hypot(tb.x - p.x, tb.y - p.y);
+        const moving = Math.hypot(p.vx || 0, p.vy || 0) > 0.25;
+        if (d < 13 && (p.isUserControlled || moving)) {
+          this.kickTennisBall(p, false);
+          break;
+        }
+      }
+    }
+
+    // 3. Foot Hockey runners chase the tennis ball (or sprint off-screen after it!), bumping basketball players
+    let allOffScreen = true;
+    for (let i = 0; i < fh.runners.length; i++) {
+      const r = fh.runners[i];
+      if (r.kickTimer > 0) r.kickTimer--;
+
+      const goalX = fh.exiting ? fh.exitX + i * 10 : tb.x + (i === 0 ? 0 : i === 1 ? 10 : -10);
+      const goalY = fh.exiting ? fh.exitY + (i - 1) * 10 : tb.y + (i === 0 ? 0 : i === 1 ? 8 : -8);
+      const dx = goalX - r.x;
+      const dy = goalY - r.y;
+      const dist = Math.hypot(dx, dy);
+      const spd = fh.exiting ? 2.25 : 1.95 + (i % 2) * 0.12;
+
+      if (dist > 2) {
+        r.vx = (dx / dist) * spd;
+        r.vy = (dy / dist) * spd;
+        r.x += r.vx;
+        r.y += r.vy;
+        r.facingX = dx / dist;
+        r.facingY = dy / dist;
+      } else {
+        r.vx = 0;
+        r.vy = 0;
+      }
+
+      // Keep runners out of the school walls while on court
+      if (r.x < COURT.left + 8) r.x = COURT.left + 8;
+      if (r.y < COURT.top + 8) r.y = COURT.top + 8;
+
+      if (r.x <= 334 && r.y <= 248) {
+        allOffScreen = false;
+      }
+
+      // Runner kicks the tennis ball when reaching it!
+      if (!fh.exiting && tb.kickCooldown <= 0 && tb.z < 18) {
+        const bDist = Math.hypot(tb.x - r.x, tb.y - r.y);
+        if (bDist < 12) {
+          r.kickTimer = 10;
+          tb.kicksByRunners++;
+          tb.kickCooldown = 18;
+          // After 1-2 kicks across the court, kick it back out toward the right/bottom Foot Hockey yard!
+          if (tb.kicksByRunners >= 2 || fh.elapsed > 210) {
+            tb.vx = 3.8 + this.rng() * 1.4;
+            tb.vy = (this.rng() - 0.35) * 2.4;
+            tb.vz = 2.0;
+          } else {
+            tb.vx = (this.rng() < 0.5 ? 1 : -0.6) * (2.2 + this.rng() * 1.2);
+            tb.vy = (this.rng() - 0.5) * 2.8;
+            tb.vz = 1.6;
+          }
+          this.sound.playKick(0.75);
+        }
+      }
+
+      // Physical recess bump with active basketball players (moving screens / brief stumble!)
+      for (const p of this.players) {
+        if (p.status !== 'ACTIVE') continue;
+        const pdx = p.x - r.x;
+        const pdy = p.y - r.y;
+        const pd = Math.hypot(pdx, pdy);
+        const minD = 13;
+        if (pd > 0.01 && pd < minD) {
+          const push = (minD - pd) * 0.55;
+          p.x = clamp(p.x + (pdx / pd) * push, COURT.left + 8, COURT.right - 8);
+          p.y = clamp(p.y + (pdy / pd) * push, COURT.top + 8, COURT.bottom - 8);
+          r.x -= (pdx / pd) * push * 0.45;
+          r.y -= (pdy / pd) * push * 0.45;
+        }
+      }
+
+      // Slight deflection if a Foot Hockey runner collides with a loose basketball!
+      if (!this.ball.ownerId && !this.ball.inShot && this.ball.z < 16) {
+        const bd = Math.hypot(this.ball.x - r.x, this.ball.y - r.y);
+        if (bd < 11) {
+          this.ball.vx += r.vx * 0.45;
+          this.ball.vy += r.vy * 0.45;
+        }
+      }
+    }
+
+    if (fh.exiting && allOffScreen) {
+      this.footHockey = null;
+      this.footHockeyCooldown = 1140 + Math.floor(this.rng() * 900); // ~19-34s until next possible crossover
+    }
   }
 
   updateBoot() {

@@ -21,6 +21,8 @@ import {
   drawHoopBack,
   drawHoopFront,
   drawBasketball,
+  drawTennisBall,
+  drawSkater,
   drawHooper,
   drawPlayerRing,
   drawUserBallChevron,
@@ -385,22 +387,23 @@ function renderOptionsScreen(ctx, game) {
     ['UNIFORM KIT', game.options.uniformMode === 'dress' ? 'DRESS BLAZER' : 'REGULAR MAROON'],
     ['TEAM MANAGER', game.options.managerMode === 'AUTO' ? 'AUTO (1 TEAM)' : game.options.managerMode],
     ['CPU DIFFICULTY', game.options.difficulty],
+    ['RECESS CHAOS', game.options.recessChaos ? 'ON' : 'OFF'],
     ['CRT SCANLINES', game.options.crt ? 'ON' : 'OFF'],
     ['MUSIC TRACK', game.sound.muted ? 'MUTED' : trackLabel],
     ['REPLAY INTRO', 'GLORIA / MAGNIFICAT'],
   ];
 
   ctx.fillStyle = PALETTE.navyPanel;
-  ctx.fillRect(20, 38, SCREEN_W - 40, 152);
+  ctx.fillRect(20, 34, SCREEN_W - 40, 162);
   ctx.strokeStyle = PALETTE.navyBorder;
-  ctx.strokeRect(20.5, 38.5, SCREEN_W - 41, 151);
+  ctx.strokeRect(20.5, 34.5, SCREEN_W - 41, 161);
 
   rows.forEach(([k, v], i) => {
-    const y = 50 + i * 22;
+    const y = 44 + i * 21;
     const sel = i === game.optionsCursor;
     if (sel) {
       ctx.fillStyle = PALETTE.maroonBright;
-      ctx.fillRect(26, y - 4, SCREEN_W - 52, 16);
+      ctx.fillRect(26, y - 4, SCREEN_W - 52, 15);
     }
     drawPixelText(ctx, sel ? `> ${k}` : `  ${k}`, 32, y, sel ? '#ffe84d' : '#c9d5f0', 1, 'left');
     drawPixelText(ctx, v, SCREEN_W - 32, y, sel ? '#ffffff' : PALETTE.cyan, 1, 'right');
@@ -519,6 +522,14 @@ function renderCourtActors(ctx, game) {
   if (game.manager) {
     drawList.push({ type: 'manager', y: game.manager.y, obj: game.manager });
   }
+  if (game.footHockey) {
+    for (const r of game.footHockey.runners) {
+      drawList.push({ type: 'fh_runner', y: r.y, obj: r });
+    }
+    if (game.footHockey.ball && game.footHockey.ball.x <= 330 && game.footHockey.ball.y <= 246) {
+      drawList.push({ type: 'fh_ball', y: game.footHockey.ball.y + 0.3, obj: game.footHockey.ball });
+    }
+  }
   const ballHeldOverhead =
     game.ball.ownerId &&
     (() => {
@@ -540,6 +551,17 @@ function renderCourtActors(ctx, game) {
 
     if (item.type === 'ball') {
       drawBasketball(ctx, item.obj, game.tick);
+    } else if (item.type === 'fh_ball') {
+      drawTennisBall(ctx, item.obj, game.tick);
+    } else if (item.type === 'fh_runner') {
+      const r = item.obj;
+      drawSkater(
+        ctx,
+        r,
+        { id: r.team, primary: r.team === 'home' ? '#872035' : '#1f78d1', trim: '#ffd84d' },
+        game.tick,
+        game.options.uniformMode
+      );
     } else if (item.type === 'manager') {
       const mgr = item.obj;
       drawPlayerRing(ctx, mgr, game.tick, false, false);
