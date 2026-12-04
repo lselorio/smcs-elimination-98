@@ -706,13 +706,17 @@ export class EliminationGame {
           facingY: -1,
           animOffset: 0.7,
           mgrState: 'SIDELINE', // 'SIDELINE' | 'SCREEN' | 'SCOOP' | 'RETREAT'
-          mgrCooldown: 180 + Math.floor(this.rng() * 140),
+          mgrCooldown: 85 + Math.floor(this.rng() * 75),
+          scoopCooldown: 0,
+          pokeCooldown: 0,
+          stealAnimTimer: 0,
           mgrTimer: 0,
           mgrTargetId: null,
           actionTimer: 0,
           cheerTimer: 0,
           ast: 0,
           screens: 0,
+          pokes: 0,
         }
       : null;
 
@@ -816,14 +820,17 @@ export class EliminationGame {
       p.facingY = -1;
     });
 
-    // Reset Manager to bottom sideline
+    // Reset Manager to bottom sideline (carry screen cooldown across quick rounds so they stay active!)
     if (this.manager) {
       this.manager.mgrState = 'SIDELINE';
       this.manager.x = 152;
       this.manager.y = COURT.managerY;
       this.manager.vx = 0;
       this.manager.vy = 0;
-      this.manager.mgrCooldown = 160 + Math.floor(this.rng() * 140);
+      this.manager.scoopCooldown = 0;
+      this.manager.pokeCooldown = 0;
+      this.manager.stealAnimTimer = 0;
+      this.manager.mgrCooldown = clamp(this.manager.mgrCooldown, 65, 130);
     }
 
     const aliveTeams = this.getAliveTeams();
@@ -1499,10 +1506,63 @@ export class EliminationGame {
     b.vz = clamp(0.5 * PHYSICS.gravity * estFrames * 0.82, 0.75, 2.8);
     b.trail = [];
 
+    // If the Manager scooped the ball outside the clear arc, that immediately clears it!
+    if (this.mustClear) {
+      this.checkBallCleared(mgr.x, mgr.y);
+    }
+
     this.stats.managerInterferences++;
     this.sound.playPass();
-    this.addBurst(mgr.x, mgr.y - 10, '#ffd84d', 6);
+    this.addBurst(mgr.x, mgr.y - 10, '#ffd84d', 8);
+    this.addPopup(mgr.x, mgr.y - 24, 'DISH!', '#ffd84d');
     this.setHudTicker(`${mgr.name} DISH!`, '#ffd84d', 85);
+  }
+
+  attemptManagerSidelinePoke(mgr, target) {
+    if (!mgr || !target || this.ball.ownerId !== target.id) return false;
+    const dx = target.x - mgr.x;
+    const dy = target.y - mgr.y;
+    const dist = Math.max(1, Math.hypot(dx, dy));
+    mgr.facingX = dx / dist;
+    mgr.facingY = dy / dist;
+    mgr.stealAnimTimer = 16;
+    mgr.actionTimer = 16;
+    mgr.pokeCooldown = 85;
+
+    const mgrCraft = mgr.managerCraft || 0.8;
+    const targetHandling = target.bball?.handling || 0.72;
+    const pokeChance = clamp(0.50 + (mgrCraft - targetHandling) * 0.4, 0.35, 0.80);
+
+    if (this.rng() < pokeChance) {
+      const b = this.ball;
+      b.ownerId = null;
+      b.inShot = false;
+      b.inPass = false;
+      b.isReboundLive = false;
+      b.lastTouchId = mgr.id;
+      b.lastTeamId = mgr.teamId;
+      b.vx = (dx / dist) * 1.1 + (this.rng() - 0.5) * 1.4;
+      b.vy = (this.rng() - 0.35) * 1.6;
+      b.vz = 2.1;
+      b.pickupLock = 10;
+
+      target.shotCharging = false;
+      target.actionCooldown = Math.max(target.actionCooldown || 0, 18);
+      mgr.scoopCooldown = 14; // brief beat so ball bounces before Manager can scoop & dish it
+      mgr.pokes = (mgr.pokes || 0) + 1;
+      this.stats.managerInterferences++;
+
+      this.sound.playBasketballSteal();
+      this.addBurst(target.x, target.y - 10, '#ffd84d', 7);
+      this.addPopup(target.x, target.y - 24, 'POKE!', '#ffd84d');
+      this.setHudTicker(`${mgr.name} POKE!`, '#ffd84d', 80);
+      return true;
+    }
+
+    // Missed swipe — still visually reaches out from the sideline!
+    this.sound.playPumpFake();
+    this.addBurst(mgr.x + dx * 0.45, mgr.y - 10, '#c9d5f0', 3);
+    return false;
   }
 
   // === SCORING & ELIMINATION RULES ===

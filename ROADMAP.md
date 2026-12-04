@@ -15,8 +15,9 @@ Planned features & 66 Bond recess touches to build after controls and core playa
 - Whenever **Avery** is playing in **Regular Elimination**, he can occasionally yell **`BEE!`** on a missed shot / rebound.
 - Everyone *except* Avery scatters in panic, leaving Avery wide open to grab the rebound and stroll in for an easy layup to advance **`SAFE!`** to the next round.
 
-## 4. Manager Court Boundary (Stay Out From Under the Net)
+## 4. Manager Court Boundary (Stay Out From Under the Net) ✅
 - When the **Manager** sneaks onto the court to set an illegal pick/screen (or scoop a loose ball), restrict their movement zone so they operate around the wings, perimeter, and high post—**never entering the paint/restricted area directly under the hoop/net** (keeping the rim area uncluttered and making sideline interference look natural).
+- Also tuned Manager AI to immediately scoop & dish nearby loose balls without waiting for cooldown, carry screen cooldown across quick rounds, and shadow the live play along the bottom sideline.
 
 ## 5. Custom Elimination 98 Boot Intros (Msgr. Armstrong *Magnificat* & *Ave Maria*)
 - Give **Elimination 98** its own dedicated pair of uninterruptible boot intros (distinct from Foot Hockey 98's *Gloria* / Latin *Magnificat*):

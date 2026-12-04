@@ -689,3 +689,94 @@ test('Foot Hockey Recess Crossover spawns 2-3 undrafted classmates, can be kicke
   }
   assert.equal(game.footHockey, null, 'Foot Hockey crossover should exit cleanly off-screen after ball is booted away');
 });
+
+test('Manager AI immediately scoops nearby loose balls without cooldown and stays out from under the hoop', () => {
+  const game = new EliminationGame(null, { rng: makeSeededRng(2028), skipBoot: true });
+  game.mode = MODES.TEAM;
+  game.teamPairIdx = 0; // 3 pairs = 6 players
+  game.options.managerMode = 'USER';
+  game.startMatch({ demo: true });
+  game.beginLiveRound();
+  game.roundTimer = 60; // past opening tip-off grace
+
+  const mgr = game.manager;
+  assert.ok(mgr);
+
+  // Move all court players away from the lower sideline so Lowell has a clean scoop
+  game.players.forEach((p, idx) => {
+    p.x = 190 + idx * 10;
+    p.y = 82;
+  });
+
+  // Put Manager on a long screen cooldown, then drop a loose ball right near him!
+  mgr.mgrState = 'SIDELINE';
+  mgr.x = 150;
+  mgr.y = 208;
+  mgr.mgrCooldown = 400;
+  mgr.scoopCooldown = 0;
+
+  game.ball.ownerId = null;
+  game.ball.inShot = false;
+  game.ball.inPass = false;
+  game.ball.x = 155;
+  game.ball.y = 178;
+  game.ball.z = 4;
+  game.ball.vx = 0;
+  game.ball.vy = 0;
+  game.ball.vz = 0;
+
+  // Manager should immediately switch to SCOOP (ignoring mgrCooldown) and dish the ball!
+  game.update();
+  assert.equal(mgr.mgrState, 'SCOOP', 'Manager should immediately pounce on a nearby loose ball regardless of cooldown');
+
+  let dished = false;
+  for (let i = 0; i < 30; i++) {
+    game.update();
+    if (game.ball.inPass && game.ball.lastTouchId === mgr.id) {
+      dished = true;
+      break;
+    }
+  }
+  assert.equal(dished, true, 'Manager should scoop and dish the nearby loose ball to a teammate');
+
+  // Verify sideline poke: opponent dribbling right next to Manager on the sideline triggers a poke attempt (no mgrCooldown needed!)
+  mgr.mgrState = 'SIDELINE';
+  mgr.x = 150;
+  mgr.y = 208;
+  mgr.mgrCooldown = 400;
+  mgr.pokeCooldown = 0;
+  const opp = game.players.find((p) => p.teamId !== mgr.teamId && p.status === 'ACTIVE');
+  opp.x = 152;
+  opp.y = 192;
+  opp.stunTimer = 0;
+  opp.reboundProtectTimer = 0;
+  game.giveBallToPlayer(opp);
+
+  // Force deterministic poke success roll to verify ball gets knocked loose
+  const origRng = game.rng;
+  game.rng = () => 0.1;
+  game.update();
+  game.rng = origRng;
+  assert.ok(mgr.pokeCooldown > 0, 'Manager should attempt sideline poke when opponent dribbles too close');
+  assert.equal(game.ball.ownerId, null, 'Successful sideline poke should knock the ball loose');
+  assert.ok(mgr.pokes >= 1, 'Manager poke count should increment');
+
+  // Verify Manager never enters the restricted area directly under the hoop across a full simulated match
+  const sim = new EliminationGame(null, { rng: makeSeededRng(4242), skipBoot: true });
+  sim.mode = MODES.TEAM;
+  sim.options.managerMode = 'AUTO';
+  sim.startMatch({ demo: true });
+  let ticks = 0;
+  while (sim.state !== 'GAME_OVER' && ticks < 25000) {
+    if (sim.state === 'ROUND_INTRO') sim.beginLiveRound();
+    else if (sim.state === 'ROUND_END') sim.advanceAfterRoundEnd();
+    else {
+      sim.update();
+      if (sim.manager) {
+        const underNet = sim.manager.x < 88 && sim.manager.y > 100 && sim.manager.y < 156;
+        assert.equal(underNet, false, `Manager entered under-hoop zone at (${sim.manager.x}, ${sim.manager.y})`);
+      }
+    }
+    ticks++;
+  }
+});

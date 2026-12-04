@@ -266,10 +266,47 @@ export function computePlayerAI(p, game) {
 
 // === PRO-WRESTLING MANAGER AI (TEAM ELIMINATION) ===
 // Lingers on the bottom sideline pacing and cheering their team.
-// Periodically sneaks onto the court during live play to:
-//   1. Set an ILLEGAL PICK / SCREEN on an opponent chasing their team (flattening them with stun stars!)
-//   2. Scoop a loose ball near the lower court and dish it straight to their team!
-// Then scurries right back to the sideline!
+// 1. ZERO-COOLDOWN OPPORTUNISTIC SCOOP & DISH: Whenever a loose ball bounces near the Manager
+//    (or into the lower court outside the paint), they immediately dart in without waiting for
+//    cooldown, scoop it, and whip a pass straight to their managed pair!
+// 2. ILLEGAL PICK / SCREEN: Periodically sneaks onto the wings/perimeter to flatten an opposing
+//    defender or ball handler with stun stars, then scurries back to the bottom sideline!
+// Always stays out of the restricted paint directly under the hoop/net.
+function isUnderHoopZone(x, y) {
+  // Restricted area directly under the hoop / deep paint (keeps Manager on wings, elbows & perimeter!)
+  return x < 88 && y > 100 && y < 156;
+}
+
+function clampManagerOutOfPaint(mgr) {
+  if (!isUnderHoopZone(mgr.x, mgr.y)) return;
+  const distRight = 88 - mgr.x;
+  const distBottom = 156 - mgr.y;
+  const distTop = mgr.y - 100;
+  if (distBottom <= distRight && distBottom <= distTop) {
+    mgr.y = 156;
+  } else if (distRight <= distTop) {
+    mgr.x = 88;
+  } else {
+    mgr.y = 100;
+  }
+}
+
+function canOpportunisticScoop(mgr, ball, game, maxDist) {
+  if (game.roundTimer < 40) return false; // Don't steal the opening tip-off!
+  if ((mgr.scoopCooldown || 0) > 0) return false;
+  if (ball.ownerId || ball.inShot || ball.inPass) return false;
+  if (ball.z >= 26) return false;
+  if (ball.x < COURT.left + 8 || ball.x > COURT.right - 2 || ball.y < COURT.top + 4 || ball.y > COURT.bottom + 14) {
+    return false;
+  }
+  if (isUnderHoopZone(ball.x, ball.y)) return false;
+
+  const d = Math.hypot(ball.x - mgr.x, ball.y - mgr.y);
+  if (d <= maxDist) return true;
+  // Also pounce on any loose ball in the lower wing / bottom third of the court!
+  return ball.y > 142 && ball.x > 64 && ball.x < 262 && d < 130;
+}
+
 export function updateManagerAI(mgr, game) {
   if (!mgr || game.mode !== MODES.TEAM) return;
 
@@ -292,49 +329,86 @@ export function updateManagerAI(mgr, game) {
   }
 
   if (mgr.mgrCooldown > 0) mgr.mgrCooldown--;
+  if (mgr.scoopCooldown > 0) mgr.scoopCooldown--;
+  if (mgr.pokeCooldown > 0) mgr.pokeCooldown--;
+  if (mgr.stealAnimTimer > 0) mgr.stealAnimTimer--;
   if (mgr.actionTimer > 0) mgr.actionTimer--;
 
   const ball = game.ball;
-  const speed = 2.05;
+  const screenSpeed = 2.55;
+  const scoopSpeed = 2.8;
+
+  // Sideline Poke (NO COOLDOWN NEEDED!): If an opposing ball handler dribbles too close to the
+  // Manager along the sideline, the Manager reaches in and tries to poke the ball loose!
+  const trySidelinePoke = () => {
+    if ((mgr.pokeCooldown || 0) > 0) return false;
+    if (!ball.ownerId || mgr.y < COURT.bottom - 10) return false;
+    const owner = game.getPlayerById(ball.ownerId);
+    if (
+      !owner ||
+      owner.status !== 'ACTIVE' ||
+      owner.teamId === mgr.teamId ||
+      owner.stunTimer > 0 ||
+      (owner.reboundProtectTimer || 0) > 0
+    ) {
+      return false;
+    }
+    const distToOwner = Math.hypot(owner.x - mgr.x, owner.y - mgr.y);
+    if (distToOwner <= 30) {
+      game.attemptManagerSidelinePoke(mgr, owner);
+      return true;
+    }
+    return false;
+  };
 
   if (mgr.mgrState === 'SIDELINE') {
-    // Pace energetically along the bottom sideline tracking the managed pair
+    // Pace energetically along the bottom sideline shadowing the ball & managed pair
     const leadMate = teamMembers[0];
-    const paceX = clamp(leadMate.x + Math.sin(game.tick * 0.06) * 24, COURT.managerXMin, COURT.managerXMax);
+    const focusX = ball.x * 0.65 + leadMate.x * 0.35;
+    const paceX = clamp(focusX + Math.sin(game.tick * 0.06) * 18, COURT.managerXMin, COURT.managerXMax);
     const mv = moveToward(mgr, paceX, COURT.managerY, 1);
-    mgr.vx = mv.mx * 1.35;
-    mgr.vy = mv.my * 1.35;
+    mgr.vx = mv.mx * 1.75;
+    mgr.vy = mv.my * 1.75;
     mgr.x += mgr.vx;
     mgr.y += mgr.vy;
     mgr.facingX = Math.abs(mgr.vx) > 0.2 ? Math.sign(mgr.vx) : 0;
     mgr.facingY = -1;
 
-    // Decide whether to sneak onto the court for pro-wrestling interference!
-    if (mgr.mgrCooldown <= 0) {
-      // Option A: Scoop a loose ball in the lower half of the court and dish it to their team!
-      if (!ball.ownerId && !ball.inShot && ball.z < 12 && ball.y > 132 && ball.x > 64 && ball.x < 252) {
-        mgr.mgrState = 'SCOOP';
-        mgr.mgrTimer = 115;
-        game.onManagerSneak(mgr, 'SCOOP');
-        return;
-      }
+    // Priority 0 (NO COOLDOWN!): Opponent dribbles too close to the Manager on the sideline -> try to poke it loose!
+    if (trySidelinePoke()) {
+      return;
+    }
 
-      // Option B: Sneak onto the court to plant an ILLEGAL PICK / SCREEN on a defender!
+    // Priority A (NO COOLDOWN NEEDED!): If a loose ball is near the Manager, immediately pounce & dish!
+    if (canOpportunisticScoop(mgr, ball, game, 96)) {
+      mgr.mgrState = 'SCOOP';
+      mgr.mgrTimer = 115;
+      game.onManagerSneak(mgr, 'SCOOP');
+      return;
+    }
+
+    // Priority B: Sneak onto the wings/perimeter to plant an ILLEGAL PICK / SCREEN on an opponent!
+    if (mgr.mgrCooldown <= 0) {
       const ballOwner = ball.ownerId ? game.getPlayerById(ball.ownerId) : null;
-      const opponents = game.players.filter((pl) => pl.status === 'ACTIVE' && pl.teamId !== mgr.teamId && pl.stunTimer <= 0);
-      if (opponents.length > 0 && game.rng() < 0.032) {
+      const opponents = game.players.filter(
+        (pl) => pl.status === 'ACTIVE' && pl.teamId !== mgr.teamId && pl.stunTimer <= 0 && !isUnderHoopZone(pl.x, pl.y)
+      );
+      if (opponents.length > 0 && game.rng() < 0.095) {
         let targetOpp = null;
         if (ballOwner && ballOwner.teamId === mgr.teamId) {
           // Pick off the defender closest to their ball handler!
           targetOpp = findNearest(ballOwner, opponents);
+        } else if (ballOwner && ballOwner.teamId !== mgr.teamId && !isUnderHoopZone(ballOwner.x, ballOwner.y) && ballOwner.y > 76) {
+          // Ambush an opposing ball handler operating on the wings/perimeter!
+          targetOpp = ballOwner;
         } else {
           // Pick off the opponent closest to the lower court!
           targetOpp = opponents.reduce((best, o) => (!best || o.y > best.y ? o : best), null);
         }
-        if (targetOpp && targetOpp.y > 90) {
+        if (targetOpp && targetOpp.y > 74) {
           mgr.mgrState = 'SCREEN';
           mgr.mgrTargetId = targetOpp.id;
-          mgr.mgrTimer = 135;
+          mgr.mgrTimer = 155;
           game.onManagerSneak(mgr, 'SCREEN');
           return;
         }
@@ -350,64 +424,98 @@ export function updateManagerAI(mgr, game) {
   }
 
   if (mgr.mgrState === 'SCOOP') {
-    if (ball.ownerId) {
+    if (ball.ownerId || ball.inShot || ball.inPass || isUnderHoopZone(ball.x, ball.y)) {
       mgr.mgrState = 'RETREAT';
       return;
     }
     const mv = moveToward(mgr, ball.x, ball.y, 1);
-    mgr.vx = mv.mx * speed;
-    mgr.vy = mv.my * speed;
+    mgr.vx = mv.mx * scoopSpeed;
+    mgr.vy = mv.my * scoopSpeed;
     mgr.x += mgr.vx;
     mgr.y += mgr.vy;
+    clampManagerOutOfPaint(mgr);
     if (Math.hypot(mgr.vx, mgr.vy) > 0.1) {
       mgr.facingX = mv.mx;
       mgr.facingY = mv.my;
     }
-    if (mv.dist < 15 && ball.z < 16) {
-      // Scoop the loose ball and whip a slick dish right to their team!
-      const receiver = teamMembers.reduce((best, m) =>
-        !best || Math.hypot(m.x - HOOP.x, m.y - HOOP.y) < Math.hypot(best.x - HOOP.x, best.y - HOOP.y) ? m : best,
-        null
-      );
+    if (mv.dist < 20 && ball.z < 24) {
+      // Scoop the loose ball and whip a slick dish right to the best-positioned teammate!
+      const receiver = game.mustClear
+        ? teamMembers.reduce((best, m) =>
+            !best || Math.hypot(m.x - HOOP.x, m.y - HOOP.y) > Math.hypot(best.x - HOOP.x, best.y - HOOP.y) ? m : best,
+            null
+          )
+        : teamMembers.reduce((best, m) =>
+            !best || Math.hypot(m.x - HOOP.x, m.y - HOOP.y) < Math.hypot(best.x - HOOP.x, best.y - HOOP.y) ? m : best,
+            null
+          );
       if (receiver) {
         game.executeManagerDish(mgr, receiver);
       }
       mgr.mgrState = 'RETREAT';
-      mgr.mgrCooldown = 420 + Math.floor(game.rng() * 220);
+      mgr.scoopCooldown = 55;
+      mgr.mgrCooldown = Math.max(mgr.mgrCooldown, 110);
     }
     return;
   }
 
   if (mgr.mgrState === 'SCREEN') {
-    const target = game.getPlayerById(mgr.mgrTargetId);
-    if (!target || target.status !== 'ACTIVE' || target.stunTimer > 0) {
-      mgr.mgrState = 'RETREAT';
+    // If a loose ball suddenly pops right next to Lowell while he's already on court, pivot and scoop it!
+    if (canOpportunisticScoop(mgr, ball, game, 56)) {
+      mgr.mgrState = 'SCOOP';
+      mgr.mgrTimer = 95;
       return;
     }
+
+    let target = game.getPlayerById(mgr.mgrTargetId);
+    if (!target || target.status !== 'ACTIVE' || target.stunTimer > 0 || isUnderHoopZone(target.x, target.y)) {
+      // Target ducked under the hoop or went SAFE — dynamically switch to another nearby opponent outside the paint!
+      const altOpps = game.players.filter(
+        (pl) => pl.status === 'ACTIVE' && pl.teamId !== mgr.teamId && pl.stunTimer <= 0 && !isUnderHoopZone(pl.x, pl.y)
+      );
+      target = findNearest(mgr, altOpps);
+      if (!target) {
+        mgr.mgrState = 'RETREAT';
+        return;
+      }
+      mgr.mgrTargetId = target.id;
+    }
     const mv = moveToward(mgr, target.x, target.y, 1);
-    mgr.vx = mv.mx * speed;
-    mgr.vy = mv.my * speed;
+    mgr.vx = mv.mx * screenSpeed;
+    mgr.vy = mv.my * screenSpeed;
     mgr.x += mgr.vx;
     mgr.y += mgr.vy;
+    clampManagerOutOfPaint(mgr);
     if (Math.hypot(mgr.vx, mgr.vy) > 0.1) {
       mgr.facingX = mv.mx;
       mgr.facingY = mv.my;
     }
-    if (mv.dist < PHYSICS.screenReach) {
+    if (mv.dist < PHYSICS.screenReach + 3) {
       game.executeManagerScreen(mgr, target);
       mgr.mgrState = 'RETREAT';
-      mgr.mgrCooldown = 450 + Math.floor(game.rng() * 240);
+      mgr.mgrCooldown = 190 + Math.floor(game.rng() * 130);
     }
     return;
   }
 
-  // RETREAT: Scurry quickly back to the bottom sideline!
+  // RETREAT: Scurry quickly back to the bottom sideline — unless an opponent dribbles right past him or a loose ball bounces at his feet!
+  if (trySidelinePoke()) {
+    return;
+  }
+  if (canOpportunisticScoop(mgr, ball, game, 62)) {
+    mgr.mgrState = 'SCOOP';
+    mgr.mgrTimer = 95;
+    game.onManagerSneak(mgr, 'SCOOP');
+    return;
+  }
+
   const retreatX = clamp(mgr.x, COURT.managerXMin, COURT.managerXMax);
   const mv = moveToward(mgr, retreatX, COURT.managerY, 1);
-  mgr.vx = mv.mx * (speed * 1.08);
-  mgr.vy = mv.my * (speed * 1.08);
+  mgr.vx = mv.mx * (screenSpeed * 1.05);
+  mgr.vy = mv.my * (screenSpeed * 1.05);
   mgr.x += mgr.vx;
   mgr.y += mgr.vy;
+  clampManagerOutOfPaint(mgr);
   mgr.facingX = mv.mx;
   mgr.facingY = mv.my;
   if (mv.dist < 6 || mgr.y >= COURT.managerY - 2) {
@@ -415,7 +523,8 @@ export function updateManagerAI(mgr, game) {
     mgr.vx = 0;
     mgr.vy = 0;
     mgr.mgrState = 'SIDELINE';
-    if (mgr.mgrCooldown < 240) mgr.mgrCooldown = 360 + Math.floor(game.rng() * 180);
+    // Short recovery only if a sneak aborted early without completing a stunt
+    if (mgr.mgrCooldown < 50) mgr.mgrCooldown = 55 + Math.floor(game.rng() * 45);
   }
 }
 

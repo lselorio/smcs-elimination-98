@@ -566,14 +566,9 @@ function renderCourtActors(ctx, game) {
       const mgr = item.obj;
       drawPlayerRing(ctx, mgr, game.tick, false, false);
       drawHooper(ctx, mgr, game.tick, game.options.uniformMode, false);
-      // Tiny flashing gold diamond alert ONLY while Manager is actively sneaking onto the court!
-      if (mgr.mgrState !== 'SIDELINE' && Math.floor(game.tick / 6) % 2 === 0) {
-        const mx = Math.round(mgr.x);
-        const my = Math.round(mgr.y - 25);
-        ctx.fillStyle = '#12151f';
-        ctx.fillRect(mx - 2, my - 2, 5, 5);
-        ctx.fillStyle = '#ffd84d';
-        ctx.fillRect(mx - 1, my - 1, 3, 3);
+      // Crisp flashing gold "!" alert while Manager is actively sneaking onto the court!
+      if ((mgr.mgrState === 'SCREEN' || mgr.mgrState === 'SCOOP') && Math.floor(game.tick / 5) % 2 === 0) {
+        drawPixelText(ctx, '!', Math.round(mgr.x), Math.round(mgr.y - 28), '#ffd84d', 1, 'center');
       }
     } else {
       const p = item.obj;
