@@ -638,6 +638,7 @@ export class EliminationGame {
 
     this.undrafted = draft.undrafted || [];
     this.footHockey = null;
+    this.footHockeyCooldown = 270 + Math.floor(this.rng() * 330); // ~4.5-10s before first crossover
     this.teams = draft.teams.map((t) => ({
       ...t,
       status: 'ACTIVE', // 'ACTIVE' | 'SAFE' | 'ELIMINATED'
@@ -729,7 +730,8 @@ export class EliminationGame {
     this.mustClear = false;
     this.clearFlashTimer = 0;
     this.footHockey = null;
-    this.footHockeyCooldown = 660 + Math.floor(this.rng() * 840); // ~11-25s before first potential crossover
+    // Carry crossover timer across quick rounds (minimum ~2.5s after tip-off so it doesn't interrupt drop-ball!)
+    this.footHockeyCooldown = Math.max(150, this.footHockeyCooldown);
 
     // Reset surviving teams & players to ACTIVE; keep ELIMINATED on bottom sideline
     for (const t of this.teams) {
@@ -2019,7 +2021,7 @@ export class EliminationGame {
       if (this.simulating) return;
       if (this.footHockeyCooldown > 0) {
         this.footHockeyCooldown--;
-      } else if (this.rng() < 0.012) {
+      } else if (this.rng() < 0.032) {
         this.spawnFootHockeyCrossover();
       }
       return;
@@ -2172,7 +2174,7 @@ export class EliminationGame {
 
     if (fh.exiting && allOffScreen) {
       this.footHockey = null;
-      this.footHockeyCooldown = 1140 + Math.floor(this.rng() * 900); // ~19-34s until next possible crossover
+      this.footHockeyCooldown = 540 + Math.floor(this.rng() * 480); // ~9-17s until next possible crossover
     }
   }
 
